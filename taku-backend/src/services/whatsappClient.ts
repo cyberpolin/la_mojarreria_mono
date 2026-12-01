@@ -136,6 +136,14 @@ export const whatsappClient = {
     });
   },
 
+  async resetConnection(connectionId: string) {
+    return request(
+      `/v1/connections/${encodeURIComponent(connectionId)}/reset-session`,
+      { method: "POST" },
+      30_000,
+    );
+  },
+
   async getConnectionQr(connectionId: string) {
     const payload = await request(
       `/v1/connections/${encodeURIComponent(connectionId)}/qr`,

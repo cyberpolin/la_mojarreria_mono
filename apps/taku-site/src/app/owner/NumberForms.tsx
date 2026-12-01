@@ -38,8 +38,16 @@ export function NumberForms({
   );
   const [editTimezone, setEditTimezone] = useState(account.timezone);
   const [savingSelected, setSavingSelected] = useState(false);
+  const [requestingQr, setRequestingQr] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const selectedIsConnected = account.status === "connected";
+  const qrImage =
+    qr?.imageUrl &&
+    (qr.imageUrl.startsWith("data:image/") ||
+      qr.imageUrl.startsWith("http://") ||
+      qr.imageUrl.startsWith("https://"))
+      ? qr.imageUrl
+      : null;
 
   useEffect(() => {
     setEditDisplayName(account.displayName);
@@ -88,6 +96,7 @@ export function NumberForms({
 
   async function requestQr() {
     setMessage(null);
+    setRequestingQr(true);
     try {
       const response = await takuApi<{
         id: string;
@@ -98,12 +107,23 @@ export function NumberForms({
           expiresAt?: string | null;
         };
       }>(`/whatsapp-accounts/${account.id}/connect`, { method: "POST" });
+      const image = response.qr?.imageUrl ?? "";
+      const hasImage =
+        image.startsWith("data:image/") ||
+        image.startsWith("http://") ||
+        image.startsWith("https://");
+      if (!hasImage) {
+        setQr(null);
+        setMessage(
+          "WhatsApp no entrego un codigo QR. Pulsa Regenerar QR otra vez.",
+        );
+        onAccountChange();
+        return;
+      }
       setQr(response.qr);
       setPairing(true);
       setPairingStatus("Esperando vinculacion...");
-      setMessage(
-        "QR solicitado. Si no aparece, intenta regenerarlo en unos segundos.",
-      );
+      setMessage("Codigo listo. Escanearlo desde el telefono de este numero.");
       onAccountChange();
     } catch (error) {
       setQr(null);
@@ -112,6 +132,8 @@ export function NumberForms({
           ? error.message
           : "No se pudo comunicar con WhatsApp Service.",
       );
+    } finally {
+      setRequestingQr(false);
     }
   }
 
@@ -157,7 +179,17 @@ export function NumberForms({
             Conectar numero por QR
           </h2>
           <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-5 text-center">
-            {selectedIsConnected ? (
+            {qrImage ? (
+              <img
+                src={qrImage}
+                alt="WhatsApp QR"
+                className="mx-auto h-56 w-56 rounded-lg border border-slate-300 bg-white object-contain"
+              />
+            ) : qr?.payload ? (
+              <div className="mx-auto grid h-56 w-56 place-items-center rounded-lg border border-slate-300 bg-white p-4 text-center text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                QR recibido sin imagen. Regenera el QR en unos segundos.
+              </div>
+            ) : selectedIsConnected ? (
               <div className="mx-auto grid h-56 w-56 place-items-center rounded-lg border border-slate-300 bg-white p-5 text-center">
                 <div>
                   <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-slate-950 text-2xl font-semibold text-white">
@@ -171,37 +203,34 @@ export function NumberForms({
                   </p>
                 </div>
               </div>
-            ) : qr?.imageUrl ? (
-              <img
-                src={qr.imageUrl}
-                alt="WhatsApp QR"
-                className="mx-auto h-56 w-56 rounded-lg border border-slate-300 bg-white object-contain"
-              />
-            ) : qr?.payload ? (
-              <div className="mx-auto grid h-56 w-56 place-items-center rounded-lg border border-slate-300 bg-white p-4 text-center text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-                QR recibido sin imagen. Regenera el QR en unos segundos.
-              </div>
             ) : (
               <div className="mx-auto grid h-56 w-56 place-items-center rounded-lg border border-slate-300 bg-white p-4 text-center text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
                 Pide o regenera el QR
               </div>
             )}
             <p className="mt-4 font-semibold text-slate-950">
-              {selectedIsConnected
-                ? "Numero conectado"
-                : "Escanea este codigo QR con WhatsApp"}
+              {qrImage
+                ? "Escanea este codigo QR con WhatsApp"
+                : selectedIsConnected
+                  ? "Numero conectado"
+                  : "No hay un codigo QR para escanear"}
             </p>
-            {selectedIsConnected ? (
-              <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
-                La vinculacion ya esta activa para este workspace.
-              </p>
-            ) : (
+            {qrImage ? (
               <ol className="mx-auto mt-3 max-w-sm list-decimal space-y-1 pl-5 text-left text-sm text-slate-600">
                 <li>Abre WhatsApp en tu telefono.</li>
                 <li>Ve a Dispositivos vinculados.</li>
                 <li>Toca Vincular dispositivo.</li>
                 <li>Escanea el codigo QR.</li>
               </ol>
+            ) : selectedIsConnected ? (
+              <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
+                La vinculacion ya esta activa para este workspace.
+              </p>
+            ) : (
+              <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
+                La sesion se cerro sin un codigo. Pulsa Regenerar QR y espera a
+                que aparezca la imagen.
+              </p>
             )}
             {pairing && pairingStatus ? (
               <p className="mt-3 text-xs font-semibold text-slate-600">
@@ -214,7 +243,16 @@ export function NumberForms({
               </p>
             ) : null}
             <div className="mt-5 flex justify-center gap-3">
-              <Button onClick={() => void requestQr()}>Regenerar QR</Button>
+              <Button disabled={requestingQr} onClick={() => void requestQr()}>
+                {requestingQr ? (
+                  <span
+                    className="mr-2 size-4 shrink-0 animate-spin rounded-full border-2 border-slate-400 border-t-white motion-reduce:animate-none"
+                    role="status"
+                    aria-label="Loading"
+                  />
+                ) : null}
+                Regenerar QR
+              </Button>
               <Button variant="secondary" onClick={() => setQr(null)}>
                 Cancelar
               </Button>

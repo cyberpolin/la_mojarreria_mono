@@ -1216,6 +1216,27 @@ function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function whatsAppQrImage(qr: {
+  qr?: string | null;
+  qrImage?: string | null;
+  imageUrl?: string | null;
+  imageBase64?: string | null;
+}): string | null {
+  const image =
+    qr.qrImage ??
+    qr.imageUrl ??
+    (qr.imageBase64 ? `data:image/png;base64,${qr.imageBase64}` : null);
+  if (!image) return null;
+  if (
+    image.startsWith("data:image/") ||
+    image.startsWith("http://") ||
+    image.startsWith("https://")
+  ) {
+    return image;
+  }
+  return null;
+}
+
 function resolveAccountTimezone(
   workspace: { timezone: string },
   account: { timezone?: string | null },
@@ -4614,12 +4635,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         );
         for (
           let attempt = 0;
-          attempt < 6 &&
-          !qr.qr &&
-          !qr.qrImage &&
-          !qr.payload &&
-          !qr.imageUrl &&
-          !qr.imageBase64;
+          attempt < 20 && !whatsAppQrImage(qr);
           attempt += 1
         ) {
           await wait(750);
@@ -4633,13 +4649,24 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           connectionId: account.externalInstanceId,
           error: errorLogDetails(error),
         });
-        return {
-          payload: `mock_qr_${account.externalInstanceId}`,
-          imageUrl: `data:text/plain;base64,${Buffer.from(`QR ${account.externalInstanceId}`).toString("base64")}`,
-          expiresAt: new Date(Date.now() + 1000 * 60 * 5).toISOString(),
-        };
+        throw error;
       }
     })();
+    const imageUrl = whatsAppQrImage(externalQr);
+    if (!imageUrl) {
+      await store.update((database) => {
+        const account = findAccount(database, context.workspace.id, accountId);
+        account.status = "disconnected";
+        account.qrCode = null;
+        account.updatedAt = now();
+      });
+      throw new ApiError({
+        status: 502,
+        code: "WHATSAPP_QR_UNAVAILABLE",
+        message:
+          "WhatsApp no genero un codigo QR. La sesion se cerro sin uno. Pulsa Regenerar QR otra vez.",
+      });
+    }
 
     return store.update((database) => {
       const account = findAccount(database, context.workspace.id, accountId);
@@ -4657,12 +4684,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         status: account.status,
         qr: {
           payload: externalQr.qr ?? externalQr.payload ?? account.qrCode,
-          imageUrl:
-            externalQr.qrImage ??
-            externalQr.imageUrl ??
-            (externalQr.imageBase64
-              ? `data:image/png;base64,${externalQr.imageBase64}`
-              : null),
+          imageUrl,
           expiresAt:
             externalQr.expiresAt ??
             new Date(Date.now() + 1000 * 60 * 5).toISOString(),
@@ -4719,6 +4741,22 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           accountId: account.id,
           connectionId: account.externalInstanceId,
         });
+      }
+      try {
+        await whatsappClient.resetConnection(account.externalInstanceId);
+        logWhatsAppConnectEvent("taku_backend_wa_connect_reset_ok", {
+          workspaceId: context.workspace.id,
+          accountId: account.id,
+          connectionId: account.externalInstanceId,
+        });
+      } catch (error) {
+        logWhatsAppConnectEvent("taku_backend_wa_connect_reset_failed", {
+          workspaceId: context.workspace.id,
+          accountId: account.id,
+          connectionId: account.externalInstanceId,
+          error: errorLogDetails(error),
+        });
+        throw error;
       }
       try {
         logWhatsAppConnectEvent("taku_backend_wa_connect_start_attempt", {

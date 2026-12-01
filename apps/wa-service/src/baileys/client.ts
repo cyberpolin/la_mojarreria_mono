@@ -183,6 +183,7 @@ export class WhatsAppClient {
   private lockAcquired = false;
   private saveChain: Promise<void> = Promise.resolve();
   private saveCreds: (() => Promise<void>) | null = null;
+  private loggedOutRecoveries = 0;
 
   constructor(
     private readonly config: AppConfig,
@@ -260,17 +261,25 @@ export class WhatsAppClient {
       this.enqueueSaveCreds("creds.update");
     });
     socket.ev.on("connection.update", (update) => {
+      if (this.socket !== socket) return;
+      const statusCode =
+        update.connection === "close"
+          ? getDisconnectStatusCode(update.lastDisconnect?.error)
+          : undefined;
       recordDebugLog({
         event: "baileys_connection_update",
         data: {
+          connectionId: this.connectionId,
           connection: update.connection,
           hasQr: Boolean(update.qr),
+          statusCode,
           receivedPendingNotifications: update.receivedPendingNotifications,
           isNewLogin: update.isNewLogin,
         },
       });
 
       if (update.qr) {
+        this.loggedOutRecoveries = 0;
         this.latestQr = update.qr;
         this.logger.info(
           "Scan this QR code with WhatsApp to connect the service",
@@ -304,6 +313,10 @@ export class WhatsAppClient {
           this.scheduleReconnect();
         } else if (loggedOut) {
           this.updateServiceState("ERROR", "logged_out");
+          if (this.desiredActive && this.loggedOutRecoveries < 2) {
+            this.loggedOutRecoveries += 1;
+            void this.recoverLoggedOutSession();
+          }
         } else {
           this.updateServiceState("INACTIVE", "stopped");
         }
@@ -391,6 +404,27 @@ export class WhatsAppClient {
       data: { reason, authDir: this.config.whatsappAuthDir },
     });
     await this.connect(reason);
+  }
+
+  private async recoverLoggedOutSession(): Promise<void> {
+    const resume = this.desiredActive;
+    try {
+      await this.resetSession("logged_out_recover_qr");
+      if (resume) this.desiredActive = true;
+    } catch (error) {
+      this.logger.error(
+        { err: error, connectionId: this.connectionId },
+        "failed to recover logged out WhatsApp session",
+      );
+      recordDebugLog({
+        level: "error",
+        event: "whatsapp_logged_out_recover_failed",
+        data: {
+          connectionId: this.connectionId,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    }
   }
 
   private async acquireLock(): Promise<boolean> {
