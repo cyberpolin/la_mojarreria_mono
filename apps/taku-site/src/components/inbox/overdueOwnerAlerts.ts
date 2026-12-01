@@ -24,6 +24,64 @@ import {
 export const OWNER_ALERT_PHONE = "9931175435";
 
 const inFlight = new Set<string>();
+const ALERT_PREFERENCES_TTL_MS = 60_000;
+
+type AlertPreferences = {
+  phones: string[];
+  template: string;
+};
+
+let cachedAlertPreferences: {
+  value: AlertPreferences;
+  expiresAt: number;
+} | null = null;
+let alertPreferencesRequest: Promise<AlertPreferences> | null = null;
+
+function hasDueOwnerAlert(now: number) {
+  return listDeliveryOrders().some((order) => {
+    if (orderStatus(order) !== "open") return false;
+    const assignedAt = order.assignedDriver?.assignedAt;
+    if (!assignedAt) return false;
+    if (!digitsPhone(order.customerPhone ?? "")) return false;
+    const remainingMs = assignmentRemainingMs(assignedAt, now);
+    if (remainingMs == null) return false;
+    const sent = new Set(order.ownerAlertStepsSent ?? []);
+    return dueOwnerAlertSteps(remainingMs).some((step) => !sent.has(step));
+  });
+}
+
+function loadAlertPreferences() {
+  const now = Date.now();
+  if (cachedAlertPreferences && cachedAlertPreferences.expiresAt > now) {
+    return Promise.resolve(cachedAlertPreferences.value);
+  }
+  if (!alertPreferencesRequest) {
+    alertPreferencesRequest = fetchDriversPreferences()
+      .then(
+        (preferences): AlertPreferences => ({
+          phones: preferences.alertPhones,
+          template: preferences.alertMessage,
+        }),
+      )
+      .catch(
+        (): AlertPreferences => ({
+          phones: [OWNER_ALERT_PHONE],
+          template: DEFAULT_OWNER_ALERT_MESSAGE,
+        }),
+      )
+      .then((value) => {
+        cachedAlertPreferences = {
+          value,
+          expiresAt: Date.now() + ALERT_PREFERENCES_TTL_MS,
+        };
+        return value;
+      })
+      .finally(() => {
+        alertPreferencesRequest = null;
+      });
+  }
+  return alertPreferencesRequest;
+}
 
 function flightKey(orderId: string, step: number) {
   return `${orderId}:${step}`;
@@ -50,16 +108,11 @@ async function sendOwnerAlert(
 export async function flushOverdueOwnerAlerts(now = Date.now()) {
   if (typeof window === "undefined") return;
   if (!getWorkspaceSession()) return;
+  if (!hasDueOwnerAlert(now)) return;
 
-  let phones = [OWNER_ALERT_PHONE];
-  let template = DEFAULT_OWNER_ALERT_MESSAGE;
-  try {
-    const preferences = await fetchDriversPreferences();
-    phones = preferences.alertPhones;
-    template = preferences.alertMessage;
-  } catch {
-    // Keep the built-in phone and text if preferences cannot be loaded.
-  }
+  const preferences = await loadAlertPreferences();
+  const phones = preferences.phones;
+  const template = preferences.template;
   if (phones.length === 0) return;
 
   for (const order of listDeliveryOrders()) {

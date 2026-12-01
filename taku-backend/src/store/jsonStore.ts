@@ -2,6 +2,24 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "../auth.js";
+
+const verifiedPasswordHashes = new Set<string>();
+
+function passwordKey(password: string, passwordHash: string) {
+  return `${password}\0${passwordHash}`;
+}
+
+function rememberPassword(password: string, passwordHash: string) {
+  verifiedPasswordHashes.add(passwordKey(password, passwordHash));
+}
+
+function passwordMatches(password: string, passwordHash: string) {
+  const key = passwordKey(password, passwordHash);
+  if (verifiedPasswordHashes.has(key)) return true;
+  if (!verifyPassword(password, passwordHash)) return false;
+  rememberPassword(password, passwordHash);
+  return true;
+}
 import { config, isDemoSeedEnvironment } from "../config.js";
 import { mergeDuplicateDirectContacts } from "../services/contactPhones.js";
 import {
@@ -844,8 +862,9 @@ function ensureTestUserCredentials(database: Database) {
       user.email = fixture.email;
       userChanged = true;
     }
-    if (!verifyPassword(fixture.password, user.passwordHash)) {
+    if (!passwordMatches(fixture.password, user.passwordHash)) {
       user.passwordHash = hashPassword(fixture.password);
+      rememberPassword(fixture.password, user.passwordHash);
       userChanged = true;
     }
     if (userChanged) {
@@ -991,8 +1010,9 @@ function ensureWorkspaceLoginUsers(database: Database) {
       tablet.updatedAt = timestamp;
       changed = true;
     }
-    if (!verifyPassword(config.tabletAgentPassword, tablet.passwordHash)) {
+    if (!passwordMatches(config.tabletAgentPassword, tablet.passwordHash)) {
       tablet.passwordHash = hashPassword(config.tabletAgentPassword);
+      rememberPassword(config.tabletAgentPassword, tablet.passwordHash);
       tablet.updatedAt = timestamp;
       changed = true;
     }
@@ -1030,20 +1050,53 @@ function createSeed(): Database {
 }
 
 export class JsonStore {
+  // Live database. read() must not be mutated; update() writes it.
+  // Disk is reread only when this process has no copy yet.
+  private memory: Database | null = null;
+  private queue: Promise<void> = Promise.resolve();
+  private depth = 0;
+
   constructor(private readonly filePath: string) {}
 
+  private run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.depth > 0) return task();
+    const result = this.queue.then(async () => {
+      this.depth += 1;
+      try {
+        return await task();
+      } finally {
+        this.depth -= 1;
+      }
+    });
+    this.queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
   async read(): Promise<Database> {
+    return this.run(() => this.readBody());
+  }
+
+  private async readBody(): Promise<Database> {
+    if (!this.memory) this.memory = await this.loadFromDisk();
+    if (this.needsPersist(this.memory)) await this.writeBody(this.memory);
+    return this.memory;
+  }
+
+  private needsPersist(database: Database) {
+    return (
+      hydrateSeed(database) ||
+      resetUnreadBadgesIfNeeded(database) ||
+      mergeDuplicateDirectContacts(database)
+    );
+  }
+
+  private async loadFromDisk(): Promise<Database> {
     try {
       const raw = await readFile(this.filePath, "utf8");
-      const database = JSON.parse(raw) as Database;
-      if (
-        hydrateSeed(database) ||
-        resetUnreadBadgesIfNeeded(database) ||
-        mergeDuplicateDirectContacts(database)
-      ) {
-        await this.write(database);
-      }
-      return database;
+      return JSON.parse(raw) as Database;
     } catch (error) {
       if (
         error &&
@@ -1052,7 +1105,7 @@ export class JsonStore {
         error.code === "ENOENT"
       ) {
         const seed = createSeed();
-        await this.write(seed);
+        await this.writeBody(seed);
         return seed;
       }
       throw error;
@@ -1060,6 +1113,13 @@ export class JsonStore {
   }
 
   async write(database: Database): Promise<void> {
+    return this.run(async () => {
+      await this.writeBody(database);
+      this.memory = database;
+    });
+  }
+
+  private async writeBody(database: Database): Promise<void> {
     await mkdir(dirname(this.filePath), { recursive: true });
     const tempPath = `${this.filePath}.${randomUUID()}.tmp`;
     await writeFile(tempPath, `${JSON.stringify(database, null, 2)}\n`, "utf8");
@@ -1067,10 +1127,13 @@ export class JsonStore {
   }
 
   async update<T>(mutator: (database: Database) => T): Promise<T> {
-    const database = await this.read();
-    const result = mutator(database);
-    await this.write(database);
-    return result;
+    return this.run(async () => {
+      const database = await this.readBody();
+      const result = mutator(database);
+      await this.writeBody(database);
+      this.memory = database;
+      return result;
+    });
   }
 
   async audit(params: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog> {
