@@ -7,6 +7,10 @@ import {
   directPhonesMatch,
 } from "./services/contactPhones.js";
 import {
+  claimInboundDelivery,
+  releaseInboundDelivery,
+} from "./services/inboundDelivery.js";
+import {
   createOpaqueToken,
   hashPassword,
   hashToken,
@@ -2184,213 +2188,230 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
               type: readOptionalString(rawPayload.type) ?? "text",
             }
           : rawPayload;
-      const result = await store.update((database) => {
-        const account = database.whatsappAccounts.find(
-          (item) => item.externalInstanceId === connectionId,
-        );
-        if (!account)
-          throw new ApiError({
-            status: 404,
-            code: "WHATSAPP_ACCOUNT_NOT_FOUND",
-            message: "Conexion no encontrada.",
-          });
-
-        if (event === "message.received") {
-          account.status = "connected";
-          account.lastConnectedAt = account.lastConnectedAt ?? now();
-          account.lastDisconnectedAt = null;
-          account.qrCode = null;
-          account.updatedAt = now();
-          const rawFrom = requireString(payload.from, "from");
-          const incomingIsGroup = isGroupRecipient(rawFrom);
-          const from = incomingIsGroup
-            ? rawFrom
-            : (canonicalDirectPhone(rawFrom) ?? rawFrom.replace(/\D/g, ""));
-          const latitude = readOptionalNumber(payload.latitude);
-          const longitude = readOptionalNumber(payload.longitude);
-          const incomingType =
-            readOptionalString(payload.type) ??
-            (latitude != null && longitude != null ? "location" : "text");
-          const text =
-            readOptionalString(payload.text) ??
-            (incomingType === "location" ? "Ubicacion" : "");
-          const externalMessageId = readOptionalString(payload.messageId);
-          const mapsUrl =
-            latitude != null && longitude != null
-              ? `https://maps.google.com/?q=${latitude},${longitude}`
-              : null;
-          if (
-            externalMessageId &&
-            database.messages.some(
-              (item) =>
-                item.workspaceId === account.workspaceId &&
-                item.externalMessageId === externalMessageId &&
-                item.direction === "inbound",
-            )
-          ) {
-            return {
-              workspaceId: account.workspaceId,
-              duplicate: true,
-            };
-          }
-          let contact = database.contacts.find(
-            (item) =>
-              item.workspaceId === account.workspaceId &&
-              (incomingIsGroup
-                ? item.phoneNumber === from
-                : item.kind !== "group" &&
-                  !isGroupRecipient(item.phoneNumber) &&
-                  directPhonesMatch(item.phoneNumber, from)),
+      const inboundExternalId =
+        event === "message.received"
+          ? readOptionalString((payload as { messageId?: unknown }).messageId)
+          : undefined;
+      if (inboundExternalId && !claimInboundDelivery(inboundExternalId)) {
+        ok(res, {
+          received: true,
+          duplicate: true,
+          skipAutoReply: false,
+        });
+        return;
+      }
+      const result = await store
+        .update((database) => {
+          const account = database.whatsappAccounts.find(
+            (item) => item.externalInstanceId === connectionId,
           );
-          if (!contact && incomingIsGroup) {
-            return {
-              workspaceId: account.workspaceId,
-              skipped: true,
-            };
-          }
-          if (!contact) {
-            contact = {
-              id: id("contact"),
-              workspaceId: account.workspaceId,
-              phoneNumber: from,
-              name: readOptionalString(payload.profileName) ?? null,
-              profilePictureUrl: null,
-              notes: null,
-              createdAt: now(),
-              updatedAt: now(),
-            };
-            database.contacts.push(contact);
-          }
-          let conversation = database.conversations.find(
-            (item) =>
-              item.workspaceId === account.workspaceId &&
-              item.whatsappAccountId === account.id &&
-              item.contactId === contact?.id,
-          );
-          if (!conversation && incomingIsGroup) {
-            return {
-              workspaceId: account.workspaceId,
-              skipped: true,
-            };
-          }
-          if (!conversation) {
-            conversation = {
-              id: id("conversation"),
-              workspaceId: account.workspaceId,
-              whatsappAccountId: account.id,
-              contactId: contact.id,
-              status: "open",
-              lastMessageBody: text,
-              lastMessageAt: now(),
-              assignedUserId: null,
-              unreadCount: 0,
-              createdAt: now(),
-              updatedAt: now(),
-            };
-            database.conversations.push(conversation);
-          }
-          const senderPhone = incomingIsGroup
-            ? (readOptionalString(payload.senderPhone)?.replace(/\D/g, "") ??
-              null)
-            : null;
-          const senderName = incomingIsGroup
-            ? (readOptionalString(payload.senderName) ??
-              readOptionalString(payload.profileName) ??
-              null)
-            : null;
-          const message: Message = {
-            id: id("message"),
-            workspaceId: account.workspaceId,
-            conversationId: conversation.id,
-            whatsappAccountId: account.id,
-            contactId: contact.id,
-            externalMessageId: externalMessageId ?? null,
-            direction: "inbound",
-            type: incomingType as MessageType,
-            body: text,
-            mediaUrl: mapsUrl,
-            mediaMimeType:
-              incomingType === "location" ? "application/geo" : null,
-            mediaFilename: null,
-            latitude: latitude ?? null,
-            longitude: longitude ?? null,
-            status: "received",
-            sentByUserId: null,
-            senderPhone,
-            senderName,
-            createdAt: now(),
-            updatedAt: now(),
-          };
-          database.messages.push(message);
-          conversation.lastMessageBody = text;
-          conversation.lastMessageAt = message.createdAt;
-          if (
-            !findBlockedAutomationContact(database, account.workspaceId, from)
-          ) {
-            conversation.unreadCount += 1;
-          }
-          conversation.updatedAt = now();
-          return {
-            workspaceId: account.workspaceId,
-            accountId: account.id,
-            contactId: contact.id,
-            conversationId: conversation.id,
-            from,
-            text,
-            inboundMessageId: message.id,
-            type: incomingType,
-            message: messageView(message, database),
-            conversation: conversationView(conversation, database),
-          };
-        }
+          if (!account)
+            throw new ApiError({
+              status: 404,
+              code: "WHATSAPP_ACCOUNT_NOT_FOUND",
+              message: "Conexion no encontrada.",
+            });
 
-        if (event.startsWith("message.")) {
-          const messageId = readOptionalString(payload.messageId);
-          if (messageId) {
-            const message = database.messages.find(
-              (item) =>
-                item.externalMessageId === messageId &&
-                item.workspaceId === account.workspaceId,
-            );
-            if (message) {
-              message.status = (readOptionalString(payload.status) ??
-                event.replace("message.", "")) as Message["status"];
-              message.updatedAt = now();
+          if (event === "message.received") {
+            account.status = "connected";
+            account.lastConnectedAt = account.lastConnectedAt ?? now();
+            account.lastDisconnectedAt = null;
+            account.qrCode = null;
+            account.updatedAt = now();
+            const rawFrom = requireString(payload.from, "from");
+            const incomingIsGroup = isGroupRecipient(rawFrom);
+            const from = incomingIsGroup
+              ? rawFrom
+              : (canonicalDirectPhone(rawFrom) ?? rawFrom.replace(/\D/g, ""));
+            const latitude = readOptionalNumber(payload.latitude);
+            const longitude = readOptionalNumber(payload.longitude);
+            const incomingType =
+              readOptionalString(payload.type) ??
+              (latitude != null && longitude != null ? "location" : "text");
+            const text =
+              readOptionalString(payload.text) ??
+              (incomingType === "location" ? "Ubicacion" : "");
+            const externalMessageId = readOptionalString(payload.messageId);
+            const mapsUrl =
+              latitude != null && longitude != null
+                ? `https://maps.google.com/?q=${latitude},${longitude}`
+                : null;
+            if (
+              externalMessageId &&
+              database.messages.some(
+                (item) =>
+                  item.workspaceId === account.workspaceId &&
+                  item.externalMessageId === externalMessageId &&
+                  item.direction === "inbound",
+              )
+            ) {
               return {
                 workspaceId: account.workspaceId,
-                message: messageView(message, database),
+                duplicate: true,
               };
             }
+            let contact = database.contacts.find(
+              (item) =>
+                item.workspaceId === account.workspaceId &&
+                (incomingIsGroup
+                  ? item.phoneNumber === from
+                  : item.kind !== "group" &&
+                    !isGroupRecipient(item.phoneNumber) &&
+                    directPhonesMatch(item.phoneNumber, from)),
+            );
+            if (!contact && incomingIsGroup) {
+              return {
+                workspaceId: account.workspaceId,
+                skipped: true,
+              };
+            }
+            if (!contact) {
+              contact = {
+                id: id("contact"),
+                workspaceId: account.workspaceId,
+                phoneNumber: from,
+                name: readOptionalString(payload.profileName) ?? null,
+                profilePictureUrl: null,
+                notes: null,
+                createdAt: now(),
+                updatedAt: now(),
+              };
+              database.contacts.push(contact);
+            }
+            let conversation = database.conversations.find(
+              (item) =>
+                item.workspaceId === account.workspaceId &&
+                item.whatsappAccountId === account.id &&
+                item.contactId === contact?.id,
+            );
+            if (!conversation && incomingIsGroup) {
+              return {
+                workspaceId: account.workspaceId,
+                skipped: true,
+              };
+            }
+            if (!conversation) {
+              conversation = {
+                id: id("conversation"),
+                workspaceId: account.workspaceId,
+                whatsappAccountId: account.id,
+                contactId: contact.id,
+                status: "open",
+                lastMessageBody: text,
+                lastMessageAt: now(),
+                assignedUserId: null,
+                unreadCount: 0,
+                createdAt: now(),
+                updatedAt: now(),
+              };
+              database.conversations.push(conversation);
+            }
+            const senderPhone = incomingIsGroup
+              ? (readOptionalString(payload.senderPhone)?.replace(/\D/g, "") ??
+                null)
+              : null;
+            const senderName = incomingIsGroup
+              ? (readOptionalString(payload.senderName) ??
+                readOptionalString(payload.profileName) ??
+                null)
+              : null;
+            const message: Message = {
+              id: id("message"),
+              workspaceId: account.workspaceId,
+              conversationId: conversation.id,
+              whatsappAccountId: account.id,
+              contactId: contact.id,
+              externalMessageId: externalMessageId ?? null,
+              direction: "inbound",
+              type: incomingType as MessageType,
+              body: text,
+              mediaUrl: mapsUrl,
+              mediaMimeType:
+                incomingType === "location" ? "application/geo" : null,
+              mediaFilename: null,
+              latitude: latitude ?? null,
+              longitude: longitude ?? null,
+              status: "received",
+              sentByUserId: null,
+              senderPhone,
+              senderName,
+              createdAt: now(),
+              updatedAt: now(),
+            };
+            database.messages.push(message);
+            conversation.lastMessageBody = text;
+            conversation.lastMessageAt = message.createdAt;
+            if (
+              !findBlockedAutomationContact(database, account.workspaceId, from)
+            ) {
+              conversation.unreadCount += 1;
+            }
+            conversation.updatedAt = now();
+            return {
+              workspaceId: account.workspaceId,
+              accountId: account.id,
+              contactId: contact.id,
+              conversationId: conversation.id,
+              from,
+              text,
+              inboundMessageId: message.id,
+              type: incomingType,
+              message: messageView(message, database),
+              conversation: conversationView(conversation, database),
+            };
           }
-        }
 
-        if (event.startsWith("connection.")) {
-          const statusMap: Record<string, WhatsAppStatus> = {
-            open: "connected",
-            connected: "connected",
-            close: "disconnected",
-            disconnected: "disconnected",
-            connecting: "connecting",
-            qr: "qr_required",
-            failed: "failed",
-          };
-          const rawStatus =
-            readOptionalString(payload.status) ??
-            event.replace("connection.", "");
-          account.status = statusMap[rawStatus] ?? account.status;
-          account.phoneNumber =
-            readOptionalString(payload.phoneNumber) ?? account.phoneNumber;
-          if (account.status === "connected") account.lastConnectedAt = now();
-          if (account.status === "disconnected")
-            account.lastDisconnectedAt = now();
-          account.updatedAt = now();
-          return {
-            workspaceId: account.workspaceId,
-            account: whatsappAccountView(account, database),
-          };
-        }
-        return { workspaceId: account.workspaceId };
-      });
+          if (event.startsWith("message.")) {
+            const messageId = readOptionalString(payload.messageId);
+            if (messageId) {
+              const message = database.messages.find(
+                (item) =>
+                  item.externalMessageId === messageId &&
+                  item.workspaceId === account.workspaceId,
+              );
+              if (message) {
+                message.status = (readOptionalString(payload.status) ??
+                  event.replace("message.", "")) as Message["status"];
+                message.updatedAt = now();
+                return {
+                  workspaceId: account.workspaceId,
+                  message: messageView(message, database),
+                };
+              }
+            }
+          }
+
+          if (event.startsWith("connection.")) {
+            const statusMap: Record<string, WhatsAppStatus> = {
+              open: "connected",
+              connected: "connected",
+              close: "disconnected",
+              disconnected: "disconnected",
+              connecting: "connecting",
+              qr: "qr_required",
+              failed: "failed",
+            };
+            const rawStatus =
+              readOptionalString(payload.status) ??
+              event.replace("connection.", "");
+            account.status = statusMap[rawStatus] ?? account.status;
+            account.phoneNumber =
+              readOptionalString(payload.phoneNumber) ?? account.phoneNumber;
+            if (account.status === "connected") account.lastConnectedAt = now();
+            if (account.status === "disconnected")
+              account.lastDisconnectedAt = now();
+            account.updatedAt = now();
+            return {
+              workspaceId: account.workspaceId,
+              account: whatsappAccountView(account, database),
+            };
+          }
+          return { workspaceId: account.workspaceId };
+        })
+        .catch((error: unknown) => {
+          if (inboundExternalId) releaseInboundDelivery(inboundExternalId);
+          throw error;
+        });
 
       if ("message" in result)
         realtime.emitToWorkspace(result.workspaceId, "message.created", result);

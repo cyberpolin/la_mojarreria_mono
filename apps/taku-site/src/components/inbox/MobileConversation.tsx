@@ -20,6 +20,7 @@ import {
 import {
   accountStatusLabel,
   cx,
+  dedupeMessages,
   digitsPhone,
   formatTime,
   isAccountConnected,
@@ -567,6 +568,7 @@ export function MobileConversation({
     );
   }
 
+  const threadMessages = dedupeMessages(messages);
   const canSend = Boolean(
     conversation && isAccountConnected(conversation.whatsappAccount?.status),
   );
@@ -671,7 +673,7 @@ export function MobileConversation({
             {error}
           </p>
         ) : null}
-        {messages.map((message) => {
+        {threadMessages.map((message) => {
           const showDriverMenu =
             message.direction === "inbound" &&
             ((Boolean(conversation?.pinned) &&
@@ -684,7 +686,7 @@ export function MobileConversation({
             message.direction === "inbound";
           const savedLocation = isGroupConversation(conversation)
             ? null
-            : savedLocationForLastCustomerMessage(messages);
+            : savedLocationForLastCustomerMessage(threadMessages);
           return (
             <div
               key={message.id}
@@ -694,7 +696,7 @@ export function MobileConversation({
               )}
             >
               <FaqIntentLight
-                visible={shouldShowFaqSemaforo(messages, message.id)}
+                visible={shouldShowFaqSemaforo(threadMessages, message.id)}
               />
               <MobileBubble
                 message={message}

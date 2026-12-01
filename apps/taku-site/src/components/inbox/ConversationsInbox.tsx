@@ -22,6 +22,7 @@ import { ConversationList } from "./ConversationList";
 import { ConversationRail } from "./ConversationRail";
 import { ConversationThread } from "./ConversationThread";
 import {
+  dedupeMessages,
   digitsPhone,
   isAccountConnected,
   isFullConversation,
@@ -743,7 +744,7 @@ export function ConversationsInbox({
         />
         <ConversationThread
           conversation={selected}
-          messages={messages}
+          messages={dedupeMessages(messages)}
           draft={draft}
           isLoading={
             Boolean(conversationId) && threadLoading && messages.length === 0

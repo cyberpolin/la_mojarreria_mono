@@ -68,6 +68,61 @@ function enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
   return next;
 }
 
+export function webhookSubscriptionIdentity(subscription: {
+  url: string;
+  events: readonly string[];
+  accountId: string | null;
+  connectionIds: string[] | null;
+}) {
+  return [
+    subscription.url.trim(),
+    [...subscription.events].sort().join(","),
+    subscription.accountId ?? "",
+    subscription.connectionIds
+      ? [...subscription.connectionIds].sort().join(",")
+      : "",
+  ].join("\n");
+}
+
+export function collapseDuplicateSubscriptions(
+  subscriptions: WebhookSubscription[],
+) {
+  const indexByKey = new Map<string, number>();
+  const next: WebhookSubscription[] = [];
+  for (const subscription of subscriptions) {
+    const key = webhookSubscriptionIdentity(subscription);
+    const existingIndex = indexByKey.get(key);
+    if (existingIndex == null) {
+      indexByKey.set(key, next.length);
+      next.push(subscription);
+      continue;
+    }
+    const current = next[existingIndex];
+    if (current && !current.active && subscription.active) {
+      next[existingIndex] = subscription;
+    }
+  }
+  return next;
+}
+
+export async function ensureUniqueWebhookSubscriptions(
+  filePath: string,
+): Promise<void> {
+  return enqueueWrite(async () => {
+    const data = await readData(filePath);
+    const collapsed = collapseDuplicateSubscriptions(data.subscriptions);
+    const unchanged =
+      collapsed.length === data.subscriptions.length &&
+      collapsed.every(
+        (subscription, index) =>
+          subscription.id === data.subscriptions[index]?.id,
+      );
+    if (unchanged) return;
+    data.subscriptions = collapsed;
+    await writeData(filePath, data);
+  });
+}
+
 export async function listWebhookSubscriptions(
   filePath: string,
   params?: {
@@ -101,6 +156,26 @@ export async function createWebhookSubscription(params: {
   return enqueueWrite(async () => {
     const now = new Date().toISOString();
     const data = await readData(params.filePath);
+    const collapsed = collapseDuplicateSubscriptions(data.subscriptions);
+    const identity = webhookSubscriptionIdentity({
+      url: params.url,
+      events: params.events,
+      accountId: params.accountId ?? null,
+      connectionIds: params.connectionIds ?? null,
+    });
+    const existing = collapsed.find(
+      (subscription) => webhookSubscriptionIdentity(subscription) === identity,
+    );
+    if (existing) {
+      existing.active = true;
+      existing.secret = params.secret;
+      existing.events = params.events;
+      existing.updatedAt = now;
+      data.subscriptions = collapsed;
+      await writeData(params.filePath, data);
+      return existing;
+    }
+
     const subscription: WebhookSubscription = {
       id: randomUUID(),
       accountId: params.accountId ?? null,
@@ -113,7 +188,7 @@ export async function createWebhookSubscription(params: {
       updatedAt: now,
     };
 
-    data.subscriptions.push(subscription);
+    data.subscriptions = [...collapsed, subscription];
     await writeData(params.filePath, data);
     return subscription;
   });

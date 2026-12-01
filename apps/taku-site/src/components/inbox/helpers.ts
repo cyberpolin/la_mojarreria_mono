@@ -423,12 +423,34 @@ export function sortMessages(items: InboxMessage[]) {
   );
 }
 
+function sameWhatsAppMessage(left: InboxMessage, right: InboxMessage) {
+  return Boolean(
+    left.externalMessageId &&
+      right.externalMessageId &&
+      left.externalMessageId === right.externalMessageId &&
+      left.direction === right.direction,
+  );
+}
+
 export function upsertMessage(items: InboxMessage[], incoming: InboxMessage) {
   const byId = items.findIndex((item) => item.id === incoming.id);
   if (byId >= 0) {
     return sortMessages(
       items.map((item, index) =>
         index === byId ? { ...item, ...incoming, clientKey: undefined } : item,
+      ),
+    );
+  }
+
+  const byExternalId = items.findIndex((item) =>
+    sameWhatsAppMessage(item, incoming),
+  );
+  if (byExternalId >= 0) {
+    return sortMessages(
+      items.map((item, index) =>
+        index === byExternalId
+          ? { ...item, ...incoming, clientKey: undefined }
+          : item,
       ),
     );
   }
@@ -450,6 +472,13 @@ export function upsertMessage(items: InboxMessage[], incoming: InboxMessage) {
   }
 
   return sortMessages([...items, incoming]);
+}
+
+export function dedupeMessages(items: InboxMessage[]) {
+  return items.reduce<InboxMessage[]>(
+    (current, item) => upsertMessage(current, item),
+    [],
+  );
 }
 
 export function buildConversationQuery(params: {

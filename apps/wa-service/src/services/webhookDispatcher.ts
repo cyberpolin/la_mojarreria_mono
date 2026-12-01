@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import type { ConversationMessage } from "./conversationStore.js";
 import {
+  ensureUniqueWebhookSubscriptions,
   listWebhookSubscriptions,
   type WebhookEventName,
 } from "./webhookSubscriptionStore.js";
@@ -21,17 +22,25 @@ export async function dispatchWebhookEvent(params: {
   event: WebhookEventName;
   payload: WebhookPayload;
 }): Promise<boolean> {
+  await ensureUniqueWebhookSubscriptions(params.filePath);
   const subscriptions = await listWebhookSubscriptions(params.filePath);
-  const targets = subscriptions.filter(
-    (subscription) =>
-      subscription.active &&
-      subscription.events.includes(params.event) &&
-      (subscription.accountId === null ||
-        subscription.accountId === params.payload.businessId) &&
-      (subscription.connectionIds === null ||
-        (params.payload.connectionId !== undefined &&
-          subscription.connectionIds.includes(params.payload.connectionId))),
-  );
+  const seenUrls = new Set<string>();
+  const targets = subscriptions.filter((subscription) => {
+    if (
+      !subscription.active ||
+      !subscription.events.includes(params.event) ||
+      (subscription.accountId !== null &&
+        subscription.accountId !== params.payload.businessId) ||
+      (subscription.connectionIds !== null &&
+        (params.payload.connectionId === undefined ||
+          !subscription.connectionIds.includes(params.payload.connectionId)))
+    ) {
+      return false;
+    }
+    if (seenUrls.has(subscription.url)) return false;
+    seenUrls.add(subscription.url);
+    return true;
+  });
 
   const skipped = await Promise.all(
     targets.map(async (subscription) => {
