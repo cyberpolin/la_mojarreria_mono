@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { takuApi } from "@/lib/taku-api";
 import { Button, Field, Select, TextArea } from "@/components/inbox/ui";
 import { CheckOption } from "../../../CheckOption";
+import { IaBots } from "./IaBots";
 import { NumberBreadcrumb } from "../../../NumberBreadcrumb";
 import { OwnerShell } from "../../../OwnerShell";
 import type { OwnerWhatsAppAccount } from "../../../NumberForms";
@@ -189,6 +190,7 @@ export default function OwnerNumberAutomationPage() {
                   <Button disabled={isSaving} onClick={() => void save()}>
                     {isSaving ? "Guardando..." : "Guardar"}
                   </Button>
+                  <IaBots />
                 </div>
               ) : null}
               {section === "fuera-de-horario" ? (
