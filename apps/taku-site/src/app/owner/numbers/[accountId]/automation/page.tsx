@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { takuApi } from "@/lib/taku-api";
 import { Button, Field, Select, TextArea } from "@/components/inbox/ui";
@@ -18,6 +18,15 @@ type AutomationForm = {
   rulesEnabled: boolean;
   aiEnabled: boolean;
 };
+
+type AutomationSection = "ia" | "fuera-de-horario";
+
+function sectionFromLocation(): AutomationSection | null {
+  if (typeof window === "undefined") return null;
+  const hash = window.location.hash.replace("#", "");
+  if (hash === "ia" || hash === "fuera-de-horario") return hash;
+  return null;
+}
 
 function formFromSettings(settings: OwnerBotSettings | null): AutomationForm {
   return {
@@ -39,6 +48,7 @@ export default function OwnerNumberAutomationPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [section, setSection] = useState<AutomationSection | null>(null);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -68,17 +78,17 @@ export default function OwnerNumberAutomationPage() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (isLoading) return;
-    const hash = window.location.hash.replace("#", "");
-    if (!hash) return;
-    const target = document.getElementById(hash);
-    target?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [isLoading]);
+  useLayoutEffect(() => {
+    const sync = () => setSection(sectionFromLocation());
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
 
   async function save() {
     setMessage(null);
     if (
+      section === "fuera-de-horario" &&
       form.afterHoursEnabled &&
       form.afterHoursResponder === "static_message" &&
       !form.afterHoursMessage.trim()
@@ -96,7 +106,9 @@ export default function OwnerNumberAutomationPage() {
           afterHoursMessage: form.afterHoursMessage.trim(),
         }),
       });
-      setMessage("Automatizacion guardada.");
+      setMessage(
+        section === "ia" ? "IA guardada." : "Fuera de horario guardado.",
+      );
     } catch (caught) {
       setMessage(
         caught instanceof Error
@@ -115,7 +127,13 @@ export default function OwnerNumberAutomationPage() {
           <NumberBreadcrumb
             accountId={accountId}
             accountName={account?.displayName}
-            current="Automatizacion"
+            current={
+              section === "ia"
+                ? "IA"
+                : section === "fuera-de-horario"
+                  ? "Fuera de horario"
+                  : "Automatizacion"
+            }
           />
           {error ? (
             <div className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-700">
@@ -129,15 +147,38 @@ export default function OwnerNumberAutomationPage() {
           ) : (
             <section className="max-w-xl rounded-xl border border-slate-200 bg-white p-5 md:p-6">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                Automatizacion
+                {section === "ia"
+                  ? "IA"
+                  : section === "fuera-de-horario"
+                    ? "Fuera de horario"
+                    : "Automatizacion"}
               </p>
               {message ? (
                 <div className="mt-4 rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm text-slate-700">
                   {message}
                 </div>
               ) : null}
-              <div className="mt-5 grid gap-1">
-                <div id="ia">
+              {section === null ? (
+                <div className="mt-5 grid gap-2">
+                  <a
+                    href="#ia"
+                    className="flex min-h-11 items-center text-sm font-semibold text-slate-950 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+                  >
+                    IA
+                  </a>
+                  <a
+                    href="#fuera-de-horario"
+                    className="flex min-h-11 items-center text-sm font-semibold text-slate-950 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+                  >
+                    Fuera de horario
+                  </a>
+                </div>
+              ) : null}
+              {section === "ia" ? (
+                <div className="mt-5 grid gap-4">
+                  <p className="text-sm leading-6 text-slate-600">
+                    El bot asignado a este numero responde los mensajes.
+                  </p>
                   <CheckOption
                     checked={form.aiEnabled}
                     label="IA"
@@ -145,8 +186,13 @@ export default function OwnerNumberAutomationPage() {
                       setForm((current) => ({ ...current, aiEnabled }))
                     }
                   />
+                  <Button disabled={isSaving} onClick={() => void save()}>
+                    {isSaving ? "Guardando..." : "Guardar"}
+                  </Button>
                 </div>
-                <div id="fuera-de-horario">
+              ) : null}
+              {section === "fuera-de-horario" ? (
+                <div id="fuera-de-horario" className="mt-5 grid gap-4">
                   <CheckOption
                     checked={form.afterHoursEnabled}
                     label="Fuera de horario"
@@ -154,47 +200,45 @@ export default function OwnerNumberAutomationPage() {
                       setForm((current) => ({ ...current, afterHoursEnabled }))
                     }
                   />
-                </div>
-                {form.afterHoursEnabled ? (
-                  <div className="mt-3 grid gap-4">
-                    <Field label="Responder">
-                      <Select
-                        value={form.afterHoursResponder}
-                        onChange={(afterHoursResponder) =>
-                          setForm((current) => ({
-                            ...current,
-                            afterHoursResponder:
-                              afterHoursResponder as AutomationForm["afterHoursResponder"],
-                          }))
-                        }
-                      >
-                        <option value="static_message">Mensaje fijo</option>
-                        <option value="assigned_bot">Bot asignado</option>
-                        <option value="none">Sin respuesta</option>
-                      </Select>
-                    </Field>
-                    {form.afterHoursResponder === "static_message" ? (
-                      <Field label="Mensaje fijo">
-                        <TextArea
-                          placeholder="Mensaje fuera de horario"
-                          value={form.afterHoursMessage}
-                          onChange={(afterHoursMessage) =>
+                  {form.afterHoursEnabled ? (
+                    <>
+                      <Field label="Responder">
+                        <Select
+                          value={form.afterHoursResponder}
+                          onChange={(afterHoursResponder) =>
                             setForm((current) => ({
                               ...current,
-                              afterHoursMessage,
+                              afterHoursResponder:
+                                afterHoursResponder as AutomationForm["afterHoursResponder"],
                             }))
                           }
-                        />
+                        >
+                          <option value="static_message">Mensaje fijo</option>
+                          <option value="assigned_bot">Bot asignado</option>
+                          <option value="none">Sin respuesta</option>
+                        </Select>
                       </Field>
-                    ) : null}
-                  </div>
-                ) : null}
-                <div className="mt-4">
+                      {form.afterHoursResponder === "static_message" ? (
+                        <Field label="Mensaje fijo">
+                          <TextArea
+                            placeholder="Mensaje fuera de horario"
+                            value={form.afterHoursMessage}
+                            onChange={(afterHoursMessage) =>
+                              setForm((current) => ({
+                                ...current,
+                                afterHoursMessage,
+                              }))
+                            }
+                          />
+                        </Field>
+                      ) : null}
+                    </>
+                  ) : null}
                   <Button disabled={isSaving} onClick={() => void save()}>
                     {isSaving ? "Guardando..." : "Guardar"}
                   </Button>
                 </div>
-              </div>
+              ) : null}
             </section>
           )}
         </div>
