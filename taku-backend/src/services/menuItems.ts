@@ -32,6 +32,23 @@ export function parseMenuPriceCents(input: {
   return Math.round(amount * 100);
 }
 
+export function nextMenuCopyName(names: string[], sourceName: string) {
+  const taken = new Set(
+    names.map((name) => name.trim().toLocaleLowerCase("es")),
+  );
+  const base = sourceName.trim().replace(/\s+/g, " ");
+  for (let copy = 1; copy < 100; copy += 1) {
+    const suffix = copy === 1 ? " (copia)" : ` (copia ${copy})`;
+    const room = MENU_NAME_MAX - suffix.length;
+    if (room < 1) return null;
+    const stem = (base.length > room ? base.slice(0, room) : base).trimEnd();
+    if (!stem) continue;
+    const candidate = `${stem}${suffix}`;
+    if (!taken.has(candidate.toLocaleLowerCase("es"))) return candidate;
+  }
+  return null;
+}
+
 export function normalizeMenuName(value: unknown) {
   if (typeof value !== "string") return null;
   const name = value.trim().replace(/\s+/g, " ");

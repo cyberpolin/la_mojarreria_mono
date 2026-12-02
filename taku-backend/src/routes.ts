@@ -89,7 +89,11 @@ import {
   parseAmountCents,
   sortDailyExpenses,
 } from "./services/dailyExpenses.js";
-import { destroyMenuImage, uploadMenuImage } from "./services/menuImages.js";
+import {
+  copyMenuImage,
+  destroyMenuImage,
+  uploadMenuImage,
+} from "./services/menuImages.js";
 import {
   MENU_CATEGORY_MAX,
   MENU_DESCRIPTION_MAX,
@@ -98,6 +102,7 @@ import {
   normalizeMenuName,
   parseMenuPriceCents,
   readMenuOptionalText,
+  nextMenuCopyName,
   sortMenuItems,
 } from "./services/menuItems.js";
 import {
@@ -8505,6 +8510,100 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         metadata: null,
       });
       ok(res, menuItemView(item));
+    }),
+  );
+
+  router.post(
+    "/menu-items/:id/duplicate",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const itemId = requireString(req.params.id, "id");
+      const current = await store.read();
+      const source = findActiveMenuItem(
+        current.menuItems,
+        context.workspace.id,
+        itemId,
+      );
+      const name = nextMenuCopyName(
+        current.menuItems
+          .filter(
+            (item) =>
+              item.workspaceId === context.workspace.id && !item.archivedAt,
+          )
+          .map((item) => item.name),
+        source.name,
+      );
+      if (!name) {
+        throw new ApiError({
+          status: 409,
+          code: "DUPLICATED_MENU_ITEM_NAME",
+          message: "Ya existe un platillo con ese nombre.",
+        });
+      }
+      const copyId = id("menu_item");
+      const uploaded = source.imageUrl
+        ? await copyMenuImage({
+            sourceUrl: source.imageUrl,
+            workspaceSlug: context.workspace.slug,
+            itemId: copyId,
+          })
+        : null;
+      let item: MenuItem;
+      try {
+        item = await store.update((database) => {
+          const found = findActiveMenuItem(
+            database.menuItems,
+            context.workspace.id,
+            itemId,
+          );
+          assertMenuNameAvailable(
+            database.menuItems,
+            context.workspace.id,
+            name,
+          );
+          const stamp = now();
+          for (const row of database.menuItems) {
+            if (
+              row.workspaceId === context.workspace.id &&
+              !row.archivedAt &&
+              row.sortOrder > found.sortOrder
+            ) {
+              row.sortOrder += 1;
+              row.updatedAt = stamp;
+            }
+          }
+          const created: MenuItem = {
+            id: copyId,
+            workspaceId: context.workspace.id,
+            name,
+            description: found.description,
+            category: found.category,
+            priceCents: found.priceCents,
+            available: found.available,
+            sortOrder: found.sortOrder + 1,
+            imagePublicId: uploaded?.publicId ?? null,
+            imageUrl: uploaded?.url ?? null,
+            archivedAt: null,
+            createdAt: stamp,
+            updatedAt: stamp,
+          };
+          database.menuItems.push(created);
+          return created;
+        });
+      } catch (error) {
+        if (uploaded) await destroyMenuImage(uploaded.publicId);
+        throw error;
+      }
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "menu_item.duplicated",
+        entityType: "menu_item",
+        entityId: item.id,
+        metadata: { sourceId: itemId, name: item.name },
+      });
+      ok(res, menuItemView(item), 201);
     }),
   );
 

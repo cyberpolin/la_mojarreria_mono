@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Copy } from "lucide-react";
 import { takuApi, takuList } from "@/lib/taku-api";
 import { Button, Field, Input, Switch, TextArea } from "@/components/inbox/ui";
 import { OwnerShell } from "../OwnerShell";
@@ -121,9 +122,12 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const loaded = useRef(false);
   const showLoading = useDelayedFlag(items === null && !error);
   const showSaving = useDelayedFlag(saving || refreshing);
+  const showDuplicating = useDelayedFlag(duplicatingId !== null);
+  const rowBusy = busyId !== null || duplicatingId !== null;
 
   async function load() {
     if (loaded.current) setRefreshing(true);
@@ -225,7 +229,7 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
   }
 
   async function patchItem(item: MenuItem, body: Record<string, unknown>) {
-    if (busyId) return;
+    if (rowBusy) return;
     setBusyId(item.id);
     setError(null);
     try {
@@ -246,7 +250,7 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
   }
 
   async function move(item: MenuItem, direction: "up" | "down") {
-    if (busyId) return;
+    if (rowBusy) return;
     setBusyId(item.id);
     setError(null);
     try {
@@ -266,8 +270,26 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
     }
   }
 
+  async function duplicate(item: MenuItem) {
+    if (rowBusy) return;
+    setDuplicatingId(item.id);
+    setError(null);
+    try {
+      await takuApi(`/menu-items/${item.id}/duplicate`, { method: "POST" });
+      await load();
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudo duplicar el platillo.",
+      );
+    } finally {
+      setDuplicatingId(null);
+    }
+  }
+
   async function remove(item: MenuItem) {
-    if (busyId) return;
+    if (rowBusy) return;
     const confirmed = window.confirm(`Eliminar "${item.name}" del menu?`);
     if (!confirmed) return;
     setBusyId(item.id);
@@ -465,30 +487,47 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             variant="secondary"
-                            disabled={busyId !== null || index <= 0}
+                            disabled={rowBusy || index <= 0}
                             onClick={() => void move(item, "up")}
                           >
                             Subir
                           </Button>
                           <Button
                             variant="secondary"
-                            disabled={
-                              busyId !== null || index === items.length - 1
-                            }
+                            disabled={rowBusy || index === items.length - 1}
                             onClick={() => void move(item, "down")}
                           >
                             Bajar
                           </Button>
                           <Button
                             variant="secondary"
-                            disabled={busyId !== null}
+                            disabled={rowBusy}
                             onClick={() => startEdit(item)}
                           >
                             Editar
                           </Button>
                           <Button
+                            variant="secondary"
+                            disabled={rowBusy}
+                            busy={duplicatingId === item.id}
+                            onClick={() => void duplicate(item)}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              {showDuplicating && duplicatingId === item.id ? (
+                                <span
+                                  role="status"
+                                  aria-label="Duplicando"
+                                  className="size-4 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-slate-950"
+                                />
+                              ) : (
+                                <Copy className="size-4 shrink-0" aria-hidden />
+                              )}
+                              Duplicar
+                            </span>
+                          </Button>
+                          <Button
                             variant="ghost"
-                            disabled={busyId !== null}
+                            disabled={rowBusy}
                             onClick={() => void remove(item)}
                           >
                             Eliminar
@@ -497,7 +536,7 @@ function MenuEditor({ workspaceId }: { workspaceId: string }) {
                         <Switch
                           checked={item.available}
                           label="Disponible"
-                          disabled={busyId !== null}
+                          disabled={rowBusy}
                           onChange={(available) =>
                             void patchItem(item, { available })
                           }

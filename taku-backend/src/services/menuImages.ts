@@ -26,11 +26,10 @@ function configureCloudinary() {
   });
 }
 
-export async function uploadMenuImage(params: {
-  dataUrl: string;
-  workspaceSlug: string;
-  itemId: string;
-}) {
+async function uploadMenuAsset(
+  source: string,
+  params: { workspaceSlug: string; itemId: string },
+) {
   if (!isCloudinaryConfigured()) {
     throw new ApiError({
       status: 503,
@@ -38,6 +37,27 @@ export async function uploadMenuImage(params: {
       message: "Cloudinary no esta configurado en el API.",
     });
   }
+  configureCloudinary();
+  const folder = `${config.cloudinary.folder}/taku/menu/${slugify(params.workspaceSlug || "workspace")}`;
+  const publicId = `${slugify(params.itemId)}__${Date.now()}`;
+  const uploaded = await cloudinary.uploader.upload(source, {
+    folder,
+    public_id: publicId,
+    resource_type: "image",
+    overwrite: false,
+    unique_filename: false,
+  });
+  return {
+    publicId: uploaded.public_id,
+    url: uploaded.secure_url,
+  };
+}
+
+export async function uploadMenuImage(params: {
+  dataUrl: string;
+  workspaceSlug: string;
+  itemId: string;
+}) {
   if (!params.dataUrl.startsWith("data:image/")) {
     throw new ApiError({
       status: 400,
@@ -45,22 +65,22 @@ export async function uploadMenuImage(params: {
       message: "La foto debe ser una imagen.",
     });
   }
+  return uploadMenuAsset(params.dataUrl, params);
+}
 
-  configureCloudinary();
-  const folder = `${config.cloudinary.folder}/taku/menu/${slugify(params.workspaceSlug || "workspace")}`;
-  const publicId = `${slugify(params.itemId)}__${Date.now()}`;
-  const uploaded = await cloudinary.uploader.upload(params.dataUrl, {
-    folder,
-    public_id: publicId,
-    resource_type: "image",
-    overwrite: false,
-    unique_filename: false,
-  });
-
-  return {
-    publicId: uploaded.public_id,
-    url: uploaded.secure_url,
-  };
+export async function copyMenuImage(params: {
+  sourceUrl: string;
+  workspaceSlug: string;
+  itemId: string;
+}) {
+  if (!params.sourceUrl.startsWith("https://")) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "La foto debe ser una imagen.",
+    });
+  }
+  return uploadMenuAsset(params.sourceUrl, params);
 }
 
 export async function destroyMenuImage(publicId: string | null) {

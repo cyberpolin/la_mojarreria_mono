@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   MENU_IMAGE_MAX_BYTES,
   decodeMenuImage,
+  nextMenuCopyName,
   normalizeMenuName,
   parseMenuPriceCents,
   readMenuOptionalText,
@@ -34,6 +35,19 @@ test("keeps optional text empty and rejects text past the limit", () => {
     value: "Bebidas",
   });
   assert.deepEqual(readMenuOptionalText("a".repeat(41), 40), { ok: false });
+});
+
+test("names a copy without colliding with an existing dish", () => {
+  assert.equal(nextMenuCopyName(["Mojarra"], "Mojarra"), "Mojarra (copia)");
+  assert.equal(
+    nextMenuCopyName(["Mojarra", "Mojarra (copia)"], "Mojarra"),
+    "Mojarra (copia 2)",
+  );
+  assert.equal(
+    nextMenuCopyName(["a".repeat(80)], "a".repeat(80))?.endsWith(" (copia)"),
+    true,
+  );
+  assert.equal(nextMenuCopyName(["a".repeat(80)], "a".repeat(80))?.length, 80);
 });
 
 test("accepts a jpeg and rejects a file over 1.5 MB or an unknown type", () => {

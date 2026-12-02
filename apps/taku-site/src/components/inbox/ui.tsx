@@ -29,18 +29,21 @@ export function Button({
   variant = "primary",
   type = "button",
   disabled,
+  busy = false,
   onClick,
 }: {
   children: ReactNode;
   variant?: "primary" | "secondary" | "ghost";
   type?: "button" | "submit";
   disabled?: boolean;
+  busy?: boolean;
   onClick?: () => void;
 }) {
   return (
     <button
       type={type}
       disabled={disabled}
+      aria-busy={busy || undefined}
       onClick={onClick}
       className={cx(
         "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:cursor-not-allowed disabled:opacity-50",
