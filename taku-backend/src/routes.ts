@@ -98,6 +98,7 @@ import {
   MENU_CATEGORY_MAX,
   MENU_DESCRIPTION_MAX,
   decodeMenuImage,
+  menuCatalogPrompt,
   menuItemView,
   normalizeMenuName,
   parseMenuPriceCents,
@@ -2204,7 +2205,21 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           }),
           ...history,
         ],
-        messages: [{ role: "user", content: params.text }],
+        messages: [
+          ...(bot.includeMenu
+            ? [
+                {
+                  role: "system" as const,
+                  content: menuCatalogPrompt(
+                    database.menuItems.filter(
+                      (item) => item.workspaceId === params.workspaceId,
+                    ),
+                  ),
+                },
+              ]
+            : []),
+          { role: "user", content: params.text },
+        ],
       });
       const reply = completion.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("Bot completion did not include reply text");
@@ -6880,6 +6895,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           id: bot.id,
           name: bot.name,
           instructions: bot.instructions,
+          includeMenu: bot.includeMenu === true,
           status: bot.status,
           externalAssistantId: bot.externalAssistantId,
           clientId: bot.clientId,
@@ -7000,6 +7016,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           workspaceId: context.workspace.id,
           name,
           instructions,
+          includeMenu: false,
           status,
           externalAssistantId: assistant?.id ?? null,
           clientId,
@@ -7053,6 +7070,10 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       const status = botStatusValid(req.body?.status)
         ? req.body.status
         : current.status;
+      const includeMenu =
+        typeof req.body?.includeMenu === "boolean"
+          ? req.body.includeMenu
+          : current.includeMenu === true;
       const normalizedName = normalizeBotName(name);
       if (
         snapshot.bots.some(
@@ -7097,6 +7118,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           });
         item.name = name;
         item.instructions = instructions;
+        item.includeMenu = includeMenu;
         item.status = status;
         item.updatedAt = now();
         return item;

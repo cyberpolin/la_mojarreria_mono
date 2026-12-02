@@ -92,6 +92,34 @@ export function sortMenuItems(items: MenuItem[]) {
   });
 }
 
+export function menuCatalogPrompt(items: MenuItem[]) {
+  const available = sortMenuItems(
+    items.filter((item) => item.available && !item.archivedAt),
+  );
+  if (available.length === 0) {
+    return "Menu del negocio: no hay platillos disponibles. No inventes platillos ni precios.";
+  }
+  const money = new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+  });
+  const lines = available.map((item) => {
+    const parts = [
+      item.id,
+      item.name,
+      item.category ?? "Sin categoria",
+      money.format(item.priceCents / 100),
+    ];
+    if (item.description) parts.push(item.description);
+    return `- ${parts.join(" | ")}`;
+  });
+  return [
+    "Menu del negocio. Ofrece solo estos platillos y estos precios.",
+    "No inventes platillos. No le muestres el id al cliente.",
+    ...lines,
+  ].join("\n");
+}
+
 export function menuItemView(item: MenuItem) {
   return {
     id: item.id,

@@ -114,6 +114,9 @@ function ensureDatabaseCollections(database: Database) {
   target.businessHours ??= [];
   target.botSettings ??= [];
   target.bots ??= [];
+  for (const bot of target.bots) {
+    bot.includeMenu ??= false;
+  }
   target.botAssignments ??= [];
   target.automationRules ??= [];
   target.faqAutoReplies ??= [];
@@ -705,6 +708,7 @@ function createTestSeed(): Database {
       name: "Customer assistant",
       instructions:
         "Responde de forma breve y amable. Si no tienes informacion suficiente, pide el nombre del cliente y ofrece que un agente lo atienda.",
+      includeMenu: false,
       status: "active",
       externalAssistantId: null,
       clientId: null,

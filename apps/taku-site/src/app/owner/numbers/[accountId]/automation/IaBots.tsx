@@ -2,12 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { takuApi, takuPaginated } from "@/lib/taku-api";
-import { Button, Field, Input, Select, TextArea } from "@/components/inbox/ui";
+import {
+  Button,
+  Field,
+  Input,
+  Select,
+  Switch,
+  TextArea,
+} from "@/components/inbox/ui";
 
 type OwnerBot = {
   id: string;
   name: string;
   instructions: string;
+  includeMenu: boolean;
   status: string;
 };
 
@@ -60,6 +68,7 @@ export function IaBots({ accountId }: { accountId: string }) {
   const [editName, setEditName] = useState("");
   const [editInstructions, setEditInstructions] = useState("");
   const [editStatus, setEditStatus] = useState("active");
+  const [editIncludeMenu, setEditIncludeMenu] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const showLoading = useDelayedFlag(bots === null && !error);
@@ -181,6 +190,7 @@ export function IaBots({ accountId }: { accountId: string }) {
     setEditingId(bot.id);
     setEditName(bot.name);
     setEditInstructions(bot.instructions);
+    setEditIncludeMenu(bot.includeMenu === true);
     setEditStatus(
       bot.status === "paused" || bot.status === "draft" ? bot.status : "active",
     );
@@ -198,7 +208,8 @@ export function IaBots({ accountId }: { accountId: string }) {
     if (
       nextName === current.name &&
       nextInstructions === current.instructions &&
-      editStatus === current.status
+      editStatus === current.status &&
+      editIncludeMenu === (current.includeMenu === true)
     ) {
       return;
     }
@@ -215,6 +226,7 @@ export function IaBots({ accountId }: { accountId: string }) {
           name: nextName,
           instructions: nextInstructions,
           status: editStatus,
+          includeMenu: editIncludeMenu,
         }),
       })
         .then((updated) => {
@@ -233,7 +245,14 @@ export function IaBots({ accountId }: { accountId: string }) {
         .finally(() => setSavingId(null));
     }, 500);
     return () => window.clearTimeout(timeoutId);
-  }, [bots, editInstructions, editName, editStatus, editingId]);
+  }, [
+    bots,
+    editIncludeMenu,
+    editInstructions,
+    editName,
+    editStatus,
+    editingId,
+  ]);
 
   return (
     <div className="grid gap-4">
@@ -293,6 +312,7 @@ export function IaBots({ accountId }: { accountId: string }) {
                   </p>
                   <p className="text-xs text-slate-500">
                     {STATUS_LABEL[bot.status] ?? bot.status}
+                    {bot.includeMenu ? " · Menu" : ""}
                   </p>
                 </div>
                 <span className="flex shrink-0 items-center gap-2">
@@ -331,10 +351,21 @@ export function IaBots({ accountId }: { accountId: string }) {
                   </Field>
                   <Field label="Instrucciones">
                     <TextArea
+                      placeholder="Responde breve y pide los datos que falten."
                       value={editInstructions}
                       onChange={setEditInstructions}
                     />
                   </Field>
+                  <Switch
+                    checked={editIncludeMenu}
+                    label="Incluir menu"
+                    disabled={savingId === bot.id}
+                    onChange={setEditIncludeMenu}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Al responder, este bot cita los platillos disponibles y sus
+                    precios. La lista sale del menu y se actualiza sola.
+                  </p>
                   <p className="flex min-h-6 items-center gap-2 text-xs text-slate-500">
                     {savingId === bot.id ? <Spinner /> : null}
                     {savingId === bot.id ? "Guardando" : savedNote}

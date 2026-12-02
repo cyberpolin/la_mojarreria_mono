@@ -194,6 +194,7 @@ export type TakuBot = {
   workspaceId: string;
   name: string;
   instructions: string;
+  includeMenu: boolean;
   status: TakuBotStatus;
   externalAssistantId: string | null;
   clientId: string | null;

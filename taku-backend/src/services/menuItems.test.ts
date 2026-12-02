@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   MENU_IMAGE_MAX_BYTES,
   decodeMenuImage,
+  menuCatalogPrompt,
   nextMenuCopyName,
   normalizeMenuName,
   parseMenuPriceCents,
@@ -35,6 +36,45 @@ test("keeps optional text empty and rejects text past the limit", () => {
     value: "Bebidas",
   });
   assert.deepEqual(readMenuOptionalText("a".repeat(41), 40), { ok: false });
+});
+
+test("lists only available dishes for the bot", () => {
+  const prompt = menuCatalogPrompt([
+    {
+      id: "menu_item_a",
+      workspaceId: "ws",
+      name: "Mojarra",
+      description: "Frita",
+      category: "Platillos",
+      priceCents: 18000,
+      available: true,
+      sortOrder: 0,
+      imagePublicId: null,
+      imageUrl: "https://example.com/a.jpg",
+      archivedAt: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+    {
+      id: "menu_item_b",
+      workspaceId: "ws",
+      name: "Agua",
+      description: null,
+      category: null,
+      priceCents: 0,
+      available: false,
+      sortOrder: 1,
+      imagePublicId: null,
+      imageUrl: null,
+      archivedAt: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+  ]);
+  assert.match(prompt, /Mojarra/);
+  assert.match(prompt, /\$180\.00/);
+  assert.equal(prompt.includes("Agua"), false);
+  assert.equal(prompt.includes("https://"), false);
 });
 
 test("names a copy without colliding with an existing dish", () => {
