@@ -720,6 +720,15 @@ function isBusinessOpen(
   );
 }
 
+function wantsAutomation(
+  settings: {
+    afterHoursEnabled?: boolean;
+    aiEnabled?: boolean;
+  } | null,
+) {
+  return Boolean(settings?.afterHoursEnabled || settings?.aiEnabled);
+}
+
 function findEffectiveBotSettings(
   database: Database,
   workspaceId: string,
@@ -1944,7 +1953,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       return;
     }
 
-    if (!settings?.enabled) return;
+    if (!wantsAutomation(settings)) return;
 
     const initialBotResponderDecision = await handleBotResponderDetection({
       ...params,
@@ -1970,7 +1979,8 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       params.accountId,
     );
     if (!workspaceRecord || workspaceRecord.status === "suspended") return;
-    if (!account.enabled || !settings?.enabled) return;
+    if (!account.enabled || !settings) return;
+    if (!settings.afterHoursEnabled && !settings.aiEnabled) return;
 
     const isOpen = isBusinessOpen(
       database,

@@ -55,12 +55,6 @@ export function NumberSectionCards({
   const automationHref = `/owner/numbers/${accountId}/automation`;
   const automationItems = [
     {
-      id: "automatizacion",
-      label: "Automatizacion",
-      checked: Boolean(settings?.enabled),
-      href: automationHref,
-    },
-    {
       id: "ia",
       label: "IA",
       checked: Boolean(settings?.aiEnabled),

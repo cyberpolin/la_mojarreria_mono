@@ -137,15 +137,6 @@ export default function OwnerNumberAutomationPage() {
                 </div>
               ) : null}
               <div className="mt-5 grid gap-1">
-                <div id="automatizacion">
-                  <CheckOption
-                    checked={form.enabled}
-                    label="Automatizacion"
-                    onChange={(enabled) =>
-                      setForm((current) => ({ ...current, enabled }))
-                    }
-                  />
-                </div>
                 <div id="ia">
                   <CheckOption
                     checked={form.aiEnabled}

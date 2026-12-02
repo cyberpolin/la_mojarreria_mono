@@ -947,10 +947,6 @@ function HomeSection({
                   formatDate(data.accounts[0].lastDisconnectedAt),
                 ],
                 [
-                  "Automatizacion asociada",
-                  data.accounts[0].automationEnabled ? "Activa" : "Inactiva",
-                ],
-                [
                   "Horario asociado",
                   data.accounts[0].useWorkspaceBusinessHours
                     ? "Horario empresa"
@@ -1062,12 +1058,6 @@ function NumbersSection({
   const [pairing, setPairing] = useState(false);
   const [pairingStatus, setPairingStatus] = useState<string | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
-  const [savingAutomationId, setSavingAutomationId] = useState<string | null>(
-    null,
-  );
-  const [automationByAccountId, setAutomationByAccountId] = useState<
-    Record<string, boolean>
-  >({});
   const [editDisplayName, setEditDisplayName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editTimezone, setEditTimezone] = useState("America/Mexico_City");
@@ -1090,16 +1080,6 @@ function NumbersSection({
     selected?.id,
     selected?.timezone,
   ]);
-
-  useEffect(() => {
-    setAutomationByAccountId(() => {
-      const next: Record<string, boolean> = {};
-      for (const account of data.accounts) {
-        next[account.id] = Boolean(account.automationEnabled);
-      }
-      return next;
-    });
-  }, [data.accounts]);
 
   useEffect(() => {
     if (!selectedId || !qr || selectedIsConnected) {
@@ -1255,43 +1235,6 @@ function NumbersSection({
     }
   }
 
-  async function toggleAutomation(accountId: string, enabled: boolean) {
-    setMessage(null);
-    setSavingAutomationId(accountId);
-    const previous = automationByAccountId[accountId];
-    setAutomationByAccountId((current) => ({
-      ...current,
-      [accountId]: enabled,
-    }));
-    try {
-      await takuApi("/bot-settings", {
-        method: "PATCH",
-        body: JSON.stringify({
-          whatsappAccountId: accountId,
-          enabled,
-        }),
-      });
-      setMessage(
-        enabled
-          ? "Automatizacion activada para el numero."
-          : "Automatizacion desactivada para el numero.",
-      );
-      onRefresh();
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo actualizar la automatizacion.",
-      );
-      setAutomationByAccountId((current) => ({
-        ...current,
-        [accountId]: previous ?? !enabled,
-      }));
-    } finally {
-      setSavingAutomationId(null);
-    }
-  }
-
   return (
     <div className="grid gap-6">
       <SectionHeader
@@ -1351,33 +1294,12 @@ function NumbersSection({
                     {formatDate(number.lastDisconnectedAt)}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    <div className="flex min-w-[220px] items-center gap-3">
-                      <Switch
-                        compact
-                        checked={
-                          automationByAccountId[number.id] ??
-                          Boolean(number.automationEnabled)
-                        }
-                        disabled={savingAutomationId === number.id}
-                        label={
-                          savingAutomationId === number.id
-                            ? "Guardando"
-                            : (automationByAccountId[number.id] ??
-                                Boolean(number.automationEnabled))
-                              ? "Activa"
-                              : "Inactiva"
-                        }
-                        onChange={(enabled) =>
-                          void toggleAutomation(number.id, enabled)
-                        }
-                      />
-                      <Button
-                        variant="ghost"
-                        onClick={() => onConfigureAutomation(number.id)}
-                      >
-                        Configuracion
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() => onConfigureAutomation(number.id)}
+                    >
+                      Configuracion
+                    </Button>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
@@ -3096,13 +3018,6 @@ function AutomationSectionConnected({
               </p>
               <div className="mt-5 grid gap-3">
                 <Switch
-                  checked={settings.enabled}
-                  label="Automatizacion activa"
-                  onChange={(enabled) =>
-                    setSettings((current) => ({ ...current, enabled }))
-                  }
-                />
-                <Switch
                   checked={settings.afterHoursEnabled}
                   label="Respuesta fuera de horario"
                   onChange={(afterHoursEnabled) =>
@@ -3393,13 +3308,6 @@ function AutomationSectionConnected({
                     Cargando configuracion del numero...
                   </p>
                 ) : null}
-                <Switch
-                  checked={numberSettings.enabled}
-                  label="Automatizacion activa para este numero"
-                  onChange={(enabled) =>
-                    setNumberSettings((current) => ({ ...current, enabled }))
-                  }
-                />
                 <Switch
                   checked={numberSettings.aiEnabled}
                   label="Permitir bot asignado en este numero"
