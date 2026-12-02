@@ -650,6 +650,50 @@ export class WhatsAppClient {
     return messageId;
   }
 
+  async sendImageMessage(params: {
+    phone: string;
+    imageUrl: string;
+    caption?: string;
+  }): Promise<string> {
+    if (!this.socket) {
+      throw new Error("WhatsApp socket is not initialized");
+    }
+    if (this.connectionStatus !== "open") {
+      throw new Error(
+        `WhatsApp socket is not connected; current status is ${this.connectionStatus}`,
+      );
+    }
+    if (!params.imageUrl.startsWith("https://")) {
+      throw new Error("Image URL must be https");
+    }
+
+    const caption = params.caption?.trim() || undefined;
+    const content: AnyMessageContent = {
+      image: { url: params.imageUrl },
+      caption,
+    };
+    const response = await this.socket.sendMessage(
+      chatJidFromRecipient(params.phone),
+      content,
+    );
+    const messageId = response?.key.id;
+    if (!messageId) {
+      throw new Error("WhatsApp did not return a message id");
+    }
+    if (response.message) {
+      this.rememberMessage(messageId, response.message);
+    }
+    await recordConversationMessage({
+      filePath: this.config.conversationStoreFile,
+      phone: params.phone,
+      text: caption ?? "Foto",
+      messageId,
+      direction: "outbound",
+      timestamp: new Date().toISOString(),
+    });
+    return messageId;
+  }
+
   async listGroups(): Promise<
     Array<{ id: string; subject: string; size: number }>
   > {

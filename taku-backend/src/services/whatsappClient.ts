@@ -172,6 +172,22 @@ export const whatsappClient = {
     return payload as { messageId?: string; status?: string; raw?: unknown };
   },
 
+  async sendImageMessage(
+    connectionId: string,
+    to: string,
+    imageUrl: string,
+    caption: string,
+  ) {
+    const payload = await request(
+      `/v1/connections/${encodeURIComponent(connectionId)}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify({ to, text: caption, imageUrl }),
+      },
+    );
+    return payload as { messageId?: string; status?: string; raw?: unknown };
+  },
+
   async listGroups(connectionId: string) {
     const payload = await request(
       `/v1/connections/${encodeURIComponent(connectionId)}/groups`,

@@ -99,16 +99,12 @@ export function menuCatalogPrompt(items: MenuItem[]) {
   if (available.length === 0) {
     return "Menu del negocio: no hay platillos disponibles. No inventes platillos ni precios.";
   }
-  const money = new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency: "MXN",
-  });
   const lines = available.map((item) => {
     const parts = [
       item.id,
       item.name,
       item.category ?? "Sin categoria",
-      money.format(item.priceCents / 100),
+      menuMoney(item.priceCents),
     ];
     if (item.description) parts.push(item.description);
     return `- ${parts.join(" | ")}`;
@@ -116,8 +112,66 @@ export function menuCatalogPrompt(items: MenuItem[]) {
   return [
     "Menu del negocio. Ofrece solo estos platillos y estos precios.",
     "No inventes platillos. No le muestres el id al cliente.",
+    "Cuando recomiendes un platillo, escribe su nombre tal cual.",
     ...lines,
   ].join("\n");
+}
+
+function foldMenuText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("es")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function menuMoney(cents: number) {
+  return new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+  }).format(cents / 100);
+}
+
+export function menuPhotosForReply(
+  items: MenuItem[],
+  reply: string,
+  limit = 4,
+) {
+  const available = items.filter(
+    (item) =>
+      item.available &&
+      !item.archivedAt &&
+      typeof item.imageUrl === "string" &&
+      item.imageUrl.startsWith("https://"),
+  );
+  const ranked = [...available].sort(
+    (left, right) =>
+      foldMenuText(right.name).length - foldMenuText(left.name).length,
+  );
+  let remaining = foldMenuText(reply);
+  const matched: MenuItem[] = [];
+  for (const item of ranked) {
+    const name = foldMenuText(item.name);
+    if (name.length < 3) continue;
+    const index = remaining.indexOf(name);
+    if (index < 0) continue;
+    matched.push(item);
+    remaining = `${remaining.slice(0, index)} ${remaining.slice(index + name.length)}`;
+    if (matched.length >= limit) break;
+  }
+  const foldedReply = foldMenuText(reply);
+  return matched
+    .sort(
+      (left, right) =>
+        foldedReply.indexOf(foldMenuText(left.name)) -
+        foldedReply.indexOf(foldMenuText(right.name)),
+    )
+    .map((item) => ({
+      name: item.name,
+      imageUrl: item.imageUrl as string,
+      caption: `${item.name} · ${menuMoney(item.priceCents)}`,
+    }));
 }
 
 export function menuItemView(item: MenuItem) {

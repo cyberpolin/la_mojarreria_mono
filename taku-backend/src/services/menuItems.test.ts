@@ -4,6 +4,7 @@ import {
   MENU_IMAGE_MAX_BYTES,
   decodeMenuImage,
   menuCatalogPrompt,
+  menuPhotosForReply,
   nextMenuCopyName,
   normalizeMenuName,
   parseMenuPriceCents,
@@ -75,6 +76,65 @@ test("lists only available dishes for the bot", () => {
   assert.match(prompt, /\$180\.00/);
   assert.equal(prompt.includes("Agua"), false);
   assert.equal(prompt.includes("https://"), false);
+});
+
+test("picks photos for dishes named in the reply", () => {
+  const items = [
+    {
+      id: "menu_item_a",
+      workspaceId: "ws",
+      name: "Mojarra",
+      description: null,
+      category: null,
+      priceCents: 10000,
+      available: true,
+      sortOrder: 0,
+      imagePublicId: "a",
+      imageUrl: "https://cdn.example/a.jpg",
+      archivedAt: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+    {
+      id: "menu_item_b",
+      workspaceId: "ws",
+      name: "Mojarra frita",
+      description: null,
+      category: null,
+      priceCents: 18000,
+      available: true,
+      sortOrder: 1,
+      imagePublicId: "b",
+      imageUrl: "https://cdn.example/b.jpg",
+      archivedAt: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+    {
+      id: "menu_item_c",
+      workspaceId: "ws",
+      name: "Agua",
+      description: null,
+      category: null,
+      priceCents: 2000,
+      available: true,
+      sortOrder: 2,
+      imagePublicId: null,
+      imageUrl: null,
+      archivedAt: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    },
+  ];
+  const photos = menuPhotosForReply(
+    items,
+    "Te recomiendo la Mojarra frita. El agua no lleva foto.",
+  );
+  assert.deepEqual(
+    photos.map((photo) => photo.name),
+    ["Mojarra frita"],
+  );
+  assert.equal(photos[0]?.imageUrl, "https://cdn.example/b.jpg");
 });
 
 test("names a copy without colliding with an existing dish", () => {

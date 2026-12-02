@@ -100,6 +100,7 @@ import {
   decodeMenuImage,
   menuCatalogPrompt,
   menuItemView,
+  menuPhotosForReply,
   normalizeMenuName,
   parseMenuPriceCents,
   readMenuOptionalText,
@@ -1660,6 +1661,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     inboundMessageId: string;
     to: string;
     text: string;
+    imageUrl?: string | null;
     botId: string | null;
     assignmentId: string | null;
     reason: string;
@@ -1670,11 +1672,18 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     let externalMessageId: string | null = null;
     let status: Message["status"] = "queued";
     try {
-      const sent = await whatsappClient.sendTextMessage(
-        account.externalInstanceId,
-        params.to,
-        params.text,
-      );
+      const sent = params.imageUrl
+        ? await whatsappClient.sendImageMessage(
+            account.externalInstanceId,
+            params.to,
+            params.imageUrl,
+            params.text,
+          )
+        : await whatsappClient.sendTextMessage(
+            account.externalInstanceId,
+            params.to,
+            params.text,
+          );
       externalMessageId = sent.messageId ?? null;
       status = sent.status === "failed" ? "failed" : "sent";
     } catch {
@@ -1695,9 +1704,9 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         contactId: params.contactId,
         externalMessageId,
         direction: "bot",
-        type: "text",
+        type: params.imageUrl ? "image" : "text",
         body: params.text,
-        mediaUrl: null,
+        mediaUrl: params.imageUrl ?? null,
         mediaMimeType: null,
         mediaFilename: null,
         status,
@@ -2223,7 +2232,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       });
       const reply = completion.choices?.[0]?.message?.content?.trim();
       if (!reply) throw new Error("Bot completion did not include reply text");
-      await sendAutomationReply({
+      const replyStatus = await sendAutomationReply({
         ...params,
         to: params.from,
         text: reply,
@@ -2231,6 +2240,26 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         assignmentId: assignment.id,
         reason: "bot_assignment",
       });
+      if (replyStatus !== "failed" && bot.includeMenu) {
+        const photos = menuPhotosForReply(
+          database.menuItems.filter(
+            (item) => item.workspaceId === params.workspaceId,
+          ),
+          reply,
+        );
+        for (const photo of photos) {
+          await sendAutomationReply({
+            ...params,
+            to: params.from,
+            text: photo.caption,
+            imageUrl: photo.imageUrl,
+            botId: bot.id,
+            assignmentId: assignment.id,
+            reason: "bot_assignment_menu_photo",
+            skipDecisionLog: true,
+          });
+        }
+      }
     } catch (error) {
       await store.update((current) => {
         current.automationDecisionLogs.push({

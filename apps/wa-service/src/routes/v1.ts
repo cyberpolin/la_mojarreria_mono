@@ -79,6 +79,17 @@ const sendMessageSchema = z.object({
   text: z.string().trim().min(1).max(4000),
 });
 
+const sendImageMessageSchema = z.object({
+  to: z.string().trim().min(8).max(80),
+  imageUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(2000)
+    .refine((value) => value.startsWith("https://"), "Image URL must be https"),
+  text: z.string().trim().max(4000).optional(),
+});
+
 const monthQuerySchema = z.object({
   month: z
     .string()
@@ -2411,7 +2422,14 @@ export function createV1Router(params: {
         return;
       }
 
-      const parsed = sendMessageSchema.safeParse(req.body);
+      const imageRequest =
+        req.body &&
+        typeof req.body === "object" &&
+        "imageUrl" in req.body &&
+        typeof (req.body as { imageUrl?: unknown }).imageUrl === "string";
+      const parsed = imageRequest
+        ? sendImageMessageSchema.safeParse(req.body)
+        : sendMessageSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({
           ok: false,
@@ -2423,11 +2441,18 @@ export function createV1Router(params: {
 
       try {
         const phone = recipientForSend(parsed.data.to);
-        const messageId = await params.connectionManager.sendTextMessage({
-          connectionId,
-          phone,
-          text: parsed.data.text,
-        });
+        const messageId = imageRequest
+          ? await params.connectionManager.sendImageMessage({
+              connectionId,
+              phone,
+              imageUrl: (parsed.data as { imageUrl: string }).imageUrl,
+              caption: parsed.data.text,
+            })
+          : await params.connectionManager.sendTextMessage({
+              connectionId,
+              phone,
+              text: (parsed.data as { text: string }).text,
+            });
 
         res.json({
           ok: true,

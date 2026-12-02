@@ -199,6 +199,20 @@ export class ConnectionManager {
     });
   }
 
+  async sendImageMessage(params: {
+    connectionId: string;
+    phone: string;
+    imageUrl: string;
+    caption?: string;
+  }): Promise<string> {
+    const record = this.requireConnection(params.connectionId);
+    return record.client.sendImageMessage({
+      phone: params.phone,
+      imageUrl: params.imageUrl,
+      caption: params.caption,
+    });
+  }
+
   async listGroups(connectionId: string) {
     const record = this.requireConnection(connectionId);
     return record.client.listGroups();
