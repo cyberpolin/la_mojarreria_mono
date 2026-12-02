@@ -144,6 +144,10 @@ jobs:
       - name: Write service env file
         env:
           TAKU_BACKEND_ENV_FILE: ${{ secrets.TAKU_BACKEND_ENV_FILE }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          CLOUDINARY_API_FOLDER: ${{ secrets.CLOUDINARY_API_FOLDER }}
         run: |
           set -eu
           if [ -z "${TAKU_BACKEND_ENV_FILE:-}" ]; then
@@ -225,6 +229,27 @@ jobs:
             echo "::error::TAKU_BACKEND_ENV_FILE must include superadmin email/password variables"
             exit 1
           fi
+
+          append_secret() {
+            name="$1"
+            value="$2"
+            if has_env_key "$name"; then
+              echo "$name already in TAKU_BACKEND_ENV_FILE (length: $(env_value_length "$name"))"
+              return 0
+            fi
+            printf '%s=%s\n' "$name" "$value" >> taku-backend/.env
+            echo "$name appended (length: ${#value})"
+          }
+
+          for name in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
+            value="$(printenv "$name" || true)"
+            if [ -z "$value" ]; then
+              echo "::error::$name secret is missing"
+              exit 1
+            fi
+            append_secret "$name" "$value"
+          done
+          append_secret CLOUDINARY_API_FOLDER "${CLOUDINARY_API_FOLDER:-mojarreria}"
 
       - name: Prepare release bundle
         run: |
