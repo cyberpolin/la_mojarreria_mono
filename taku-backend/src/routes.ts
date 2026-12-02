@@ -2033,8 +2033,12 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
             item.status === "active",
         )
       : null;
+    const closedAfterHoursBot =
+      settings.afterHoursEnabled &&
+      !isOpen &&
+      afterHoursResponder === "assigned_bot";
     if (
-      !settings.aiEnabled ||
+      (!settings.aiEnabled && !closedAfterHoursBot) ||
       !assignment ||
       !bot?.clientId ||
       !bot.clientToken

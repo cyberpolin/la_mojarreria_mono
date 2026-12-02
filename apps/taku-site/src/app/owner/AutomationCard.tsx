@@ -8,7 +8,7 @@ import {
   type FaqAutoReply,
 } from "@/components/inbox/autoReplies";
 import { cx } from "@/components/inbox/helpers";
-import { takuApi, TakuApiError } from "@/lib/taku-api";
+import { takuApi, takuPaginated, TakuApiError } from "@/lib/taku-api";
 import {
   activeHourLines,
   isBusinessOpenAt,
@@ -72,7 +72,7 @@ function OptionRow({
   loading: boolean;
   saving: boolean;
   disabled?: boolean;
-  error: string | null;
+  error: ReactNode;
   flag?: ReactNode;
   onToggle: () => void;
 }) {
@@ -120,7 +120,7 @@ function OptionRow({
           )}
         </span>
       </div>
-      {error ? <p className="text-sm text-slate-700">{error}</p> : null}
+      {error ? <div className="text-sm text-slate-700">{error}</div> : null}
     </div>
   );
 }
@@ -280,6 +280,7 @@ function NumberOptions({
     "afterHoursEnabled" | "aiEnabled" | "load" | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeBotCount, setActiveBotCount] = useState<number | null>(null);
   const suffix = showName ? ` · ${number.displayName}` : "";
 
   useEffect(() => {
@@ -307,6 +308,31 @@ function NumberOptions({
       cancelled = true;
     };
   }, [number.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    function loadBots() {
+      void takuPaginated<{ status: string }>("/bots?pageSize=100")
+        .then((result) => {
+          if (cancelled) return;
+          setActiveBotCount(
+            result.items.filter((bot) => bot.status === "active").length,
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setActiveBotCount(null);
+        });
+    }
+    loadBots();
+    function onVisible() {
+      if (document.visibilityState === "visible") loadBots();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -345,6 +371,11 @@ function NumberOptions({
   async function toggle(field: "afterHoursEnabled" | "aiEnabled") {
     if (!settings || savingField) return;
     const next = !settings[field];
+    if (field === "aiEnabled" && next && !activeBotCount) {
+      setErrorField("aiEnabled");
+      setError("Agrega un bot activo para encender IA.");
+      return;
+    }
     const previous = settings;
     const draft = { ...settings, [field]: next };
     setSettings(draft);
@@ -405,9 +436,20 @@ function NumberOptions({
         checked={Boolean(settings?.aiEnabled)}
         loading={settings === null && !error}
         saving={savingField === "aiEnabled"}
-        disabled={settings === null}
+        disabled={settings === null || (!settings.aiEnabled && !activeBotCount)}
         error={
-          errorField === "aiEnabled" || errorField === "load" ? error : null
+          errorField === "load" ? (
+            error
+          ) : !settings?.aiEnabled && activeBotCount === 0 ? (
+            <Link
+              href={`/owner/numbers/${number.id}/automation?nuevo=1#ia`}
+              className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+            >
+              Agrega un bot activo para encender IA.
+            </Link>
+          ) : errorField === "aiEnabled" ? (
+            error
+          ) : null
         }
         onToggle={() => void toggle("aiEnabled")}
       />

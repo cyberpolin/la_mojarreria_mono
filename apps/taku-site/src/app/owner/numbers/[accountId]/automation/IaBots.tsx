@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { takuApi, takuPaginated } from "@/lib/taku-api";
 import { Button, Field, Input, Select, TextArea } from "@/components/inbox/ui";
 
@@ -9,6 +9,12 @@ type OwnerBot = {
   name: string;
   instructions: string;
   status: string;
+};
+
+type Assignment = {
+  id: string;
+  botId: string;
+  enabled: boolean;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -40,8 +46,11 @@ function Spinner() {
   );
 }
 
-export function IaBots() {
+export function IaBots({ accountId }: { accountId: string }) {
   const [bots, setBots] = useState<OwnerBot[] | null>(null);
+  const [assignedBotId, setAssignedBotId] = useState<string | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -52,13 +61,39 @@ export function IaBots() {
   const [editInstructions, setEditInstructions] = useState("");
   const [editStatus, setEditStatus] = useState("active");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const showLoading = useDelayedFlag(bots === null && !error);
+  const createFormRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("nuevo") === "1") setAdding(true);
+    if (params.get("asignar") === "1") setAssigning(true);
+  }, []);
+
+  useEffect(() => {
+    if (!assigning || !bots || bots.length > 0) return;
+    setAdding(true);
+  }, [assigning, bots]);
+
+  useEffect(() => {
+    if (!adding) return;
+    createFormRef.current?.querySelector("input")?.focus();
+  }, [adding]);
 
   useEffect(() => {
     let cancelled = false;
-    void takuPaginated<OwnerBot>("/bots?pageSize=100")
-      .then((result) => {
-        if (!cancelled) setBots(result.items);
+    void Promise.all([
+      takuPaginated<OwnerBot>("/bots?pageSize=100"),
+      takuPaginated<Assignment>(
+        `/bot-assignments?whatsappAccountId=${encodeURIComponent(accountId)}&pageSize=100`,
+      ),
+    ])
+      .then(([botResult, assignmentResult]) => {
+        if (cancelled) return;
+        const assigned = assignmentResult.items.find((item) => item.enabled);
+        setBots(botResult.items);
+        setAssignedBotId(assigned?.botId ?? null);
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
@@ -71,7 +106,7 @@ export function IaBots() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountId]);
 
   function nameTaken(value: string, exceptId?: string) {
     const normalized = value.trim().toLowerCase();
@@ -111,6 +146,37 @@ export function IaBots() {
     }
   }
 
+  async function assignBot(bot: OwnerBot) {
+    if (assigningId || bot.id === assignedBotId) return;
+    if (bot.status !== "active") {
+      setError("Activa el bot para poder asignarlo.");
+      return;
+    }
+    const previousBotId = assignedBotId;
+    setAssigningId(bot.id);
+    setAssignedBotId(bot.id);
+    setError(null);
+    try {
+      const saved = await takuApi<Assignment>("/bot-assignments", {
+        method: "POST",
+        body: JSON.stringify({
+          whatsappAccountId: accountId,
+          botId: bot.id,
+          mode: "always",
+          enabled: true,
+        }),
+      });
+      setAssignedBotId(saved.botId || bot.id);
+    } catch (caught: unknown) {
+      setAssignedBotId(previousBotId);
+      setError(
+        caught instanceof Error ? caught.message : "No se pudo asignar el bot.",
+      );
+    } finally {
+      setAssigningId(null);
+    }
+  }
+
   function startEdit(bot: OwnerBot) {
     setEditingId(bot.id);
     setEditName(bot.name);
@@ -119,52 +185,69 @@ export function IaBots() {
       bot.status === "paused" || bot.status === "draft" ? bot.status : "active",
     );
     setAdding(false);
+    setSavedNote(null);
   }
 
-  async function saveEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  useEffect(() => {
     if (!editingId) return;
-    setError(null);
-    if (nameTaken(editName, editingId)) {
+    const current = bots?.find((bot) => bot.id === editingId);
+    if (!current) return;
+    const nextName = editName.trim();
+    const nextInstructions = editInstructions.trim();
+    if (!nextName || !nextInstructions) return;
+    if (
+      nextName === current.name &&
+      nextInstructions === current.instructions &&
+      editStatus === current.status
+    ) {
+      return;
+    }
+    if (nameTaken(nextName, editingId)) {
       setError("Ya existe un bot con ese nombre.");
       return;
     }
-    setSavingId(editingId);
-    try {
-      const updated = await takuApi<OwnerBot>(`/bots/${editingId}`, {
+    const timeoutId = window.setTimeout(() => {
+      setSavingId(editingId);
+      setError(null);
+      void takuApi<OwnerBot>(`/bots/${editingId}`, {
         method: "PATCH",
         body: JSON.stringify({
-          name: editName.trim(),
-          instructions: editInstructions.trim(),
+          name: nextName,
+          instructions: nextInstructions,
           status: editStatus,
         }),
-      });
-      setBots((current) =>
-        (current ?? []).map((bot) => (bot.id === updated.id ? updated : bot)),
-      );
-      setEditingId(null);
-    } catch (caught: unknown) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "No se pudo actualizar el bot.",
-      );
-    } finally {
-      setSavingId(null);
-    }
-  }
+      })
+        .then((updated) => {
+          setBots((list) =>
+            (list ?? []).map((bot) => (bot.id === updated.id ? updated : bot)),
+          );
+          setSavedNote("Guardado");
+        })
+        .catch((caught: unknown) => {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : "No se pudo actualizar el bot.",
+          );
+        })
+        .finally(() => setSavingId(null));
+    }, 500);
+    return () => window.clearTimeout(timeoutId);
+  }, [bots, editInstructions, editName, editStatus, editingId]);
 
   return (
-    <div className="grid gap-4 border-t border-slate-200 pt-5">
+    <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-slate-950">Bots</p>
+        <p className="text-sm font-semibold text-slate-950">
+          {assigning ? "Asigna un bot a este numero" : "Bots"}
+        </p>
         <Button onClick={() => setAdding((current) => !current)}>
           {adding ? "Cerrar" : "Agregar nuevo bot"}
         </Button>
       </div>
       {error ? <p className="text-sm text-slate-700">{error}</p> : null}
       {adding ? (
-        <form onSubmit={createBot} className="grid gap-4">
+        <form ref={createFormRef} onSubmit={createBot} className="grid gap-4">
           <Field label="Nombre">
             <Input
               placeholder="Ej. Ventas automaticas"
@@ -212,12 +295,30 @@ export function IaBots() {
                     {STATUS_LABEL[bot.status] ?? bot.status}
                   </p>
                 </div>
-                <Button variant="secondary" onClick={() => startEdit(bot)}>
-                  Editar
-                </Button>
+                <span className="flex shrink-0 items-center gap-2">
+                  {bot.id === assignedBotId ? (
+                    <span className="text-sm font-semibold text-slate-950">
+                      Asignado
+                    </span>
+                  ) : bot.status === "active" ? (
+                    <Button
+                      variant="secondary"
+                      disabled={assigningId !== null}
+                      onClick={() => void assignBot(bot)}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {assigningId === bot.id ? <Spinner /> : null}
+                        Asignar
+                      </span>
+                    </Button>
+                  ) : null}
+                  <Button variant="secondary" onClick={() => startEdit(bot)}>
+                    Editar
+                  </Button>
+                </span>
               </div>
               {editingId === bot.id ? (
-                <form onSubmit={saveEdit} className="mt-3 grid gap-4">
+                <div className="mt-3 grid gap-4">
                   <Field label="Nombre">
                     <Input value={editName} onChange={setEditName} />
                   </Field>
@@ -234,29 +335,11 @@ export function IaBots() {
                       onChange={setEditInstructions}
                     />
                   </Field>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="submit"
-                      disabled={
-                        savingId === bot.id ||
-                        !editName.trim() ||
-                        !editInstructions.trim()
-                      }
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {savingId === bot.id ? <Spinner /> : null}
-                        Guardar
-                      </span>
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={savingId === bot.id}
-                      onClick={() => setEditingId(null)}
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                </form>
+                  <p className="flex min-h-6 items-center gap-2 text-xs text-slate-500">
+                    {savingId === bot.id ? <Spinner /> : null}
+                    {savingId === bot.id ? "Guardando" : savedNote}
+                  </p>
+                </div>
               ) : null}
             </li>
           ))}
