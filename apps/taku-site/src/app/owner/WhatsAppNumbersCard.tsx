@@ -9,6 +9,7 @@ export type OwnerWhatsAppNumber = {
   displayName: string;
   phoneNumber: string | null;
   status: string;
+  timezone?: string;
   lastConnectedAt?: string | null;
   lastDisconnectedAt?: string | null;
 };

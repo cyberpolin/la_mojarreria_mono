@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   fetchFaqAutoReplies,
@@ -9,7 +9,12 @@ import {
 } from "@/components/inbox/autoReplies";
 import { cx } from "@/components/inbox/helpers";
 import { takuApi, TakuApiError } from "@/lib/taku-api";
-import type { OwnerBotSettings } from "./numberTypes";
+import {
+  activeHourLines,
+  isBusinessOpenAt,
+  type HoursDay,
+} from "./businessHoursStatus";
+import type { OwnerBotSettings, OwnerBusinessHours } from "./numberTypes";
 import type { OwnerWhatsAppNumber } from "./WhatsAppNumbersCard";
 
 function useDelayedFlag(active: boolean, delay = 200) {
@@ -57,6 +62,7 @@ function OptionRow({
   saving,
   disabled,
   error,
+  flag,
   onToggle,
 }: {
   href: string;
@@ -66,6 +72,7 @@ function OptionRow({
   saving: boolean;
   disabled?: boolean;
   error: string | null;
+  flag?: ReactNode;
   onToggle: () => void;
 }) {
   const showSpinner = useDelayedFlag(loading || saving);
@@ -73,12 +80,15 @@ function OptionRow({
   return (
     <div className="grid gap-1">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <Link
-          href={href}
-          className="text-sm font-semibold text-slate-950 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
-        >
-          {label}
-        </Link>
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <Link
+            href={href}
+            className="min-w-0 truncate text-sm font-semibold text-slate-950 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+          >
+            {label}
+          </Link>
+          {flag}
+        </span>
         <span className="inline-flex h-6 w-11 shrink-0 items-center justify-center">
           {loading ? (
             showSpinner ? (
@@ -111,6 +121,72 @@ function OptionRow({
       </div>
       {error ? <p className="text-sm text-slate-700">{error}</p> : null}
     </div>
+  );
+}
+
+type HoursSchedule = {
+  days: HoursDay[];
+  timeZone: string;
+};
+
+function HoursFlag({ active, lines }: { active: boolean; lines: string[] }) {
+  const tooltipId = useId();
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hover || pinned;
+  const label = active ? "Activo" : "No disponible";
+
+  return (
+    <span
+      className="relative shrink-0"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-describedby={open ? tooltipId : undefined}
+        aria-label={
+          active
+            ? "Fuera de horario activo ahora"
+            : "Fuera de horario no disponible por el horario"
+        }
+        onClick={() => setPinned((current) => !current)}
+        onBlur={() => setPinned(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setPinned(false);
+            setHover(false);
+          }
+        }}
+        className={cx(
+          "inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950",
+          active
+            ? "bg-slate-950 text-white"
+            : "border border-slate-300 bg-white text-slate-600",
+        )}
+      >
+        {label}
+      </button>
+      {open ? (
+        <span
+          id={tooltipId}
+          role="tooltip"
+          className="absolute left-0 top-full z-20 mt-2 w-64 rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm"
+        >
+          <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+            Horario
+          </span>
+          <span className="mt-2 grid gap-1">
+            {lines.map((line) => (
+              <span key={line} className="block text-xs text-slate-700">
+                {line}
+              </span>
+            ))}
+          </span>
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -194,6 +270,8 @@ function NumberOptions({
   showName: boolean;
 }) {
   const [settings, setSettings] = useState<OwnerBotSettings | null>(null);
+  const [schedule, setSchedule] = useState<HoursSchedule | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const [savingField, setSavingField] = useState<
     "afterHoursEnabled" | "aiEnabled" | null
   >(null);
@@ -228,6 +306,40 @@ function NumberOptions({
       cancelled = true;
     };
   }, [number.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const accountQuery = `whatsappAccountId=${encodeURIComponent(number.id)}`;
+    void Promise.all([
+      takuApi<OwnerBusinessHours>(`/business-hours?${accountQuery}`),
+      takuApi<OwnerBusinessHours>("/business-hours"),
+    ])
+      .then(([accountHours, workspaceHours]) => {
+        if (cancelled) return;
+        const days = accountHours.days.length
+          ? accountHours.days
+          : workspaceHours.days;
+        setSchedule({
+          days,
+          timeZone:
+            number.timezone ||
+            accountHours.timezone ||
+            workspaceHours.timezone ||
+            "America/Mexico_City",
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setSchedule(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [number.id, number.timezone]);
+
+  useEffect(() => {
+    const timeoutId = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timeoutId);
+  }, []);
 
   async function toggle(field: "afterHoursEnabled" | "aiEnabled") {
     if (!settings || savingField) return;
@@ -276,6 +388,14 @@ function NumberOptions({
         saving={savingField === "afterHoursEnabled"}
         disabled={settings === null}
         error={errorField === "afterHoursEnabled" ? error : null}
+        flag={
+          settings?.afterHoursEnabled && schedule ? (
+            <HoursFlag
+              active={!isBusinessOpenAt(schedule.days, now, schedule.timeZone)}
+              lines={activeHourLines(schedule.days)}
+            />
+          ) : null
+        }
         onToggle={() => void toggle("afterHoursEnabled")}
       />
       <OptionRow
