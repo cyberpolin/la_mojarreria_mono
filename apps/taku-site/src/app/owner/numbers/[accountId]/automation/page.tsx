@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import { takuApi } from "@/lib/taku-api";
 import { Button, Field, Select, TextArea } from "@/components/inbox/ui";
 import { CheckOption } from "../../../CheckOption";
@@ -146,24 +145,6 @@ export default function OwnerNumberAutomationPage() {
                       setForm((current) => ({ ...current, enabled }))
                     }
                   />
-                </div>
-                <div
-                  id="reglas"
-                  className="flex min-h-11 items-center justify-between gap-3"
-                >
-                  <CheckOption
-                    checked={form.rulesEnabled}
-                    label="Reglas"
-                    onChange={(rulesEnabled) =>
-                      setForm((current) => ({ ...current, rulesEnabled }))
-                    }
-                  />
-                  <Link
-                    href={`/owner/numbers/${accountId}/auto-replies`}
-                    className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-slate-700 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
-                  >
-                    Configurar
-                  </Link>
                 </div>
                 <div id="ia">
                   <CheckOption

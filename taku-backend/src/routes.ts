@@ -720,14 +720,6 @@ function isBusinessOpen(
   );
 }
 
-function ruleMatches(rule: AutomationRule, incomingText: string) {
-  const text = incomingText.toLowerCase();
-  const keyword = rule.keyword.toLowerCase();
-  if (rule.matchType === "exact") return text === keyword;
-  if (rule.matchType === "starts_with") return text.startsWith(keyword);
-  return text.includes(keyword);
-}
-
 function findEffectiveBotSettings(
   database: Database,
   workspaceId: string,
@@ -817,21 +809,6 @@ function copyEffectiveSettingsForAccount(
     createdAt: now(),
     updatedAt: now(),
   };
-}
-
-function findMatchingAutomationRule(
-  database: Database,
-  workspaceId: string,
-  whatsappAccountId: string,
-  incomingText: string,
-) {
-  const scopedRules = database.automationRules.filter(
-    (item) =>
-      item.workspaceId === workspaceId &&
-      item.enabled &&
-      (item.whatsappAccountId === whatsappAccountId || !item.whatsappAccountId),
-  );
-  return scopedRules.find((rule) => ruleMatches(rule, incomingText)) ?? null;
 }
 
 function assignmentCanRespond(mode: BotAssignmentMode, isOpen: boolean) {
@@ -2000,26 +1977,6 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       params.workspaceId,
       params.accountId,
     );
-
-    const rule = settings.rulesEnabled
-      ? findMatchingAutomationRule(
-          database,
-          params.workspaceId,
-          params.accountId,
-          params.text,
-        )
-      : null;
-    if (rule) {
-      await sendAutomationReply({
-        ...params,
-        to: params.from,
-        text: rule.responseText,
-        botId: null,
-        assignmentId: null,
-        reason: `automation_rule:${rule.id}`,
-      });
-      return;
-    }
 
     const afterHoursResponder =
       settings.afterHoursResponder ?? "static_message";

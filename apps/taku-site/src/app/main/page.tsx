@@ -2586,9 +2586,6 @@ function AutomationSectionConnected({
 }) {
   const [botName, setBotName] = useState("");
   const [instructions, setInstructions] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const [responseText, setResponseText] = useState("");
-  const [matchType, setMatchType] = useState("contains");
   const [blockedPhoneNumber, setBlockedPhoneNumber] = useState("");
   const [blockedLabel, setBlockedLabel] = useState("");
   const [blockedReason, setBlockedReason] = useState("");
@@ -2611,15 +2608,14 @@ function AutomationSectionConnected({
   const [loadingNumberSettings, setLoadingNumberSettings] = useState(false);
   const [savingNumberSettings, setSavingNumberSettings] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
-  const [creatingRule, setCreatingRule] = useState(false);
   const [creatingBlockedContact, setCreatingBlockedContact] = useState(false);
+  const [assigningBot, setAssigningBot] = useState(false);
   const [savingBlockedContactId, setSavingBlockedContactId] = useState<
     string | null
   >(null);
   const [deletingBlockedContactId, setDeletingBlockedContactId] = useState<
     string | null
   >(null);
-  const [assigningBot, setAssigningBot] = useState(false);
   const [savingBotStatusId, setSavingBotStatusId] = useState<string | null>(
     null,
   );
@@ -2926,33 +2922,6 @@ function AutomationSectionConnected({
     }
   }
 
-  async function createRule(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage(null);
-    setCreatingRule(true);
-    try {
-      await takuApi("/automation-rules", {
-        method: "POST",
-        body: JSON.stringify({
-          keyword: keyword.trim(),
-          matchType,
-          responseText: responseText.trim(),
-          enabled: true,
-        }),
-      });
-      setKeyword("");
-      setResponseText("");
-      setMessage("Regla creada.");
-      onRefresh();
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "No se pudo crear la regla.",
-      );
-    } finally {
-      setCreatingRule(false);
-    }
-  }
-
   async function createBlockedContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
@@ -3065,7 +3034,7 @@ function AutomationSectionConnected({
       <SectionHeader
         label="Automatizacion"
         title="Bots, reglas y asignaciones"
-        description="TAKU decide cuando responder: reglas, fuera de horario o bot asignado a un numero."
+        description="TAKU decide cuando responder: fuera de horario o bot asignado a un numero."
         action={
           automationTab === "general" ? (
             <Button
@@ -3169,13 +3138,6 @@ function AutomationSectionConnected({
                     <option value="none">Nada</option>
                   </Select>
                 </Field>
-                <Switch
-                  checked={settings.rulesEnabled}
-                  label="Reglas por palabra clave"
-                  onChange={(rulesEnabled) =>
-                    setSettings((current) => ({ ...current, rulesEnabled }))
-                  }
-                />
                 <Switch
                   checked={settings.aiEnabled}
                   label="Bots IA asignados a numeros"
@@ -3439,16 +3401,6 @@ function AutomationSectionConnected({
                   }
                 />
                 <Switch
-                  checked={numberSettings.rulesEnabled}
-                  label="Aplicar reglas por palabra clave a este numero"
-                  onChange={(rulesEnabled) =>
-                    setNumberSettings((current) => ({
-                      ...current,
-                      rulesEnabled,
-                    }))
-                  }
-                />
-                <Switch
                   checked={numberSettings.aiEnabled}
                   label="Permitir bot asignado en este numero"
                   onChange={(aiEnabled) =>
@@ -3513,106 +3465,66 @@ function AutomationSectionConnected({
             </div>
           </section>
 
-          <div className="grid gap-6 xl:grid-cols-2">
-            <form
-              onSubmit={assignBot}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-            >
-              <h2 className="font-semibold text-slate-950">
-                Bot y horario de respuesta
-              </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Define que bot usa el numero seleccionado y en que horario puede
-                responder.
-              </p>
-              <div className="mt-5 grid gap-4">
-                <Field label="Numero">
-                  <Select value={assignmentPhone} onChange={setAssignmentPhone}>
-                    <option value="">Selecciona numero</option>
-                    {data.accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.displayName} · {statusLabel(account.status)}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                {data.accounts.length === 0 ? (
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-                    Primero agrega y vincula un numero de WhatsApp.
-                  </p>
-                ) : null}
-                <Field label="Bot">
-                  <Select value={assignmentBot} onChange={setAssignmentBot}>
-                    <option value="">Selecciona bot</option>
-                    {activeBots.map((bot) => (
-                      <option key={bot.id} value={bot.id}>
-                        {bot.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                {activeBots.length === 0 ? (
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-                    Primero crea o reactiva un bot.
-                  </p>
-                ) : null}
-                <Field label="Horario en que responde el bot">
-                  <Select value={assignmentMode} onChange={setAssignmentMode}>
-                    <option value="outside_business_hours">
-                      Fuera de horario
+          <form
+            onSubmit={assignBot}
+            className="rounded-lg border border-slate-200 bg-white p-5"
+          >
+            <h2 className="font-semibold text-slate-950">
+              Bot y horario de respuesta
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Define que bot usa el numero seleccionado y en que horario puede
+              responder.
+            </p>
+            <div className="mt-5 grid gap-4">
+              <Field label="Numero">
+                <Select value={assignmentPhone} onChange={setAssignmentPhone}>
+                  <option value="">Selecciona numero</option>
+                  {data.accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.displayName} · {statusLabel(account.status)}
                     </option>
-                    <option value="business_hours">Dentro de horario</option>
-                    <option value="always">Siempre</option>
-                    <option value="disabled">Deshabilitado</option>
-                  </Select>
-                </Field>
-                <Button
-                  type="submit"
-                  disabled={!assignmentPhone || !assignmentBot || assigningBot}
-                >
-                  {assigningBot ? "Guardando..." : "Guardar asignacion"}
-                </Button>
-              </div>
-            </form>
-
-            <form
-              onSubmit={createRule}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-            >
-              <h2 className="font-semibold text-slate-950">Crear regla</h2>
-              <div className="mt-5 grid gap-4">
-                <Field label="Palabra clave">
-                  <Input
-                    placeholder="horario"
-                    value={keyword}
-                    onChange={setKeyword}
-                  />
-                </Field>
-                <Field label="Tipo de coincidencia">
-                  <Select value={matchType} onChange={setMatchType}>
-                    <option value="contains">Contiene</option>
-                    <option value="exact">Exacta</option>
-                    <option value="starts_with">Empieza con</option>
-                  </Select>
-                </Field>
-                <Field label="Respuesta">
-                  <TextArea
-                    placeholder="Nuestro horario es de lunes a viernes..."
-                    value={responseText}
-                    onChange={setResponseText}
-                  />
-                </Field>
-                <Button
-                  type="submit"
-                  disabled={
-                    !keyword.trim() || !responseText.trim() || creatingRule
-                  }
-                >
-                  {creatingRule ? "Guardando..." : "Guardar regla"}
-                </Button>
-              </div>
-            </form>
-          </div>
+                  ))}
+                </Select>
+              </Field>
+              {data.accounts.length === 0 ? (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                  Primero agrega y vincula un numero de WhatsApp.
+                </p>
+              ) : null}
+              <Field label="Bot">
+                <Select value={assignmentBot} onChange={setAssignmentBot}>
+                  <option value="">Selecciona bot</option>
+                  {activeBots.map((bot) => (
+                    <option key={bot.id} value={bot.id}>
+                      {bot.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {activeBots.length === 0 ? (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                  Primero crea o reactiva un bot.
+                </p>
+              ) : null}
+              <Field label="Horario en que responde el bot">
+                <Select value={assignmentMode} onChange={setAssignmentMode}>
+                  <option value="outside_business_hours">
+                    Fuera de horario
+                  </option>
+                  <option value="business_hours">Dentro de horario</option>
+                  <option value="always">Siempre</option>
+                  <option value="disabled">Deshabilitado</option>
+                </Select>
+              </Field>
+              <Button
+                type="submit"
+                disabled={!assignmentPhone || !assignmentBot || assigningBot}
+              >
+                {assigningBot ? "Guardando..." : "Guardar asignacion"}
+              </Button>
+            </div>
+          </form>
 
           <section className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
@@ -3622,7 +3534,7 @@ function AutomationSectionConnected({
                 </h2>
                 <p className="mt-2 text-sm text-slate-600">
                   Numeros que TAKU puede recibir y guardar en conversaciones,
-                  pero nunca contestara con reglas ni bot.
+                  pero nunca contestara en automatico.
                 </p>
               </div>
               <Badge>{data.blockedContacts.length}</Badge>
@@ -3737,54 +3649,28 @@ function AutomationSectionConnected({
           </section>
 
           <section className="rounded-lg border border-slate-200 bg-white p-5">
-            <h2 className="font-semibold text-slate-950">
-              Asignaciones y reglas
-            </h2>
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              <div className="rounded-lg border border-slate-200">
-                <div className="border-b border-slate-200 p-3 font-semibold">
-                  Asignaciones
-                </div>
-                <div className="divide-y divide-slate-200">
-                  {data.assignments.map((assignment) => (
-                    <div key={assignment.id} className="grid gap-1 p-3 text-sm">
-                      <p className="font-medium text-slate-950">
-                        {data.accounts.find(
-                          (account) =>
-                            account.id === assignment.whatsappAccountId,
-                        )?.displayName ?? "Numero"}{" "}
-                        ·{" "}
-                        {assignment.bot?.name ??
-                          localBots.find((bot) => bot.id === assignment.botId)
-                            ?.name ??
-                          "Bot"}
-                      </p>
-                      <p className="text-slate-500">
-                        {assignment.mode} ·{" "}
-                        {assignment.enabled ? "activo" : "inactivo"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200">
-                <div className="border-b border-slate-200 p-3 font-semibold">
-                  Reglas
-                </div>
-                <div className="divide-y divide-slate-200">
-                  {data.rules.map((rule) => (
-                    <div key={rule.id} className="grid gap-1 p-3 text-sm">
-                      <p className="font-medium text-slate-950">
-                        {rule.keyword}
-                      </p>
-                      <p className="text-slate-500">
-                        {rule.matchType} ·{" "}
-                        {rule.enabled ? "activa" : "inactiva"}
-                      </p>
-                      <p className="text-slate-700">{rule.responseText}</p>
-                    </div>
-                  ))}
-                </div>
+            <h2 className="font-semibold text-slate-950">Asignaciones</h2>
+            <div className="mt-5 rounded-lg border border-slate-200">
+              <div className="divide-y divide-slate-200">
+                {data.assignments.map((assignment) => (
+                  <div key={assignment.id} className="grid gap-1 p-3 text-sm">
+                    <p className="font-medium text-slate-950">
+                      {data.accounts.find(
+                        (account) =>
+                          account.id === assignment.whatsappAccountId,
+                      )?.displayName ?? "Numero"}{" "}
+                      ·{" "}
+                      {assignment.bot?.name ??
+                        localBots.find((bot) => bot.id === assignment.botId)
+                          ?.name ??
+                        "Bot"}
+                    </p>
+                    <p className="text-slate-500">
+                      {assignment.mode} ·{" "}
+                      {assignment.enabled ? "activo" : "inactivo"}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
           </section>

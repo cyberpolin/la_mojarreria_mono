@@ -61,12 +61,6 @@ export function NumberSectionCards({
       href: automationHref,
     },
     {
-      id: "reglas",
-      label: "Reglas",
-      checked: Boolean(settings?.rulesEnabled),
-      href: `/owner/numbers/${accountId}/auto-replies`,
-    },
-    {
       id: "ia",
       label: "IA",
       checked: Boolean(settings?.aiEnabled),

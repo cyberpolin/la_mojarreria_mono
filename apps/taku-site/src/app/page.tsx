@@ -75,7 +75,7 @@ const comparison = [
   ["Respuestas manuales", "Si", "Si", "Si", "Si"],
   ["Horarios", "Si", "Si", "Si", "Si"],
   ["Mensaje fuera de horario", "Si", "Si", "Si", "Si"],
-  ["Reglas por palabras clave", "3", "20", "Ilimitadas", "Ilimitadas"],
+  ["Respuestas automaticas", "Si", "Si", "Si", "Si"],
   ["Bot IA", "-", "Opcional", "Si", "Si"],
   ["Dashboard", "Basico", "Completo", "Completo", "Completo"],
   ["Reportes", "-", "Basicos", "Avanzados", "Avanzados"],

@@ -6,6 +6,7 @@ import { takuApi } from "@/lib/taku-api";
 import { Button } from "@/components/inbox/ui";
 import { AddNumberModal } from "./AddNumberForm";
 import { OwnerShell } from "./OwnerShell";
+import { AutomationCard } from "./AutomationCard";
 import { DriversGroupModeCard } from "./DriversGroupModeCard";
 import { MessageSettingsCard } from "./AssignmentMessagesCard";
 import { ExpensesCard } from "./ExpensesCard";
@@ -67,6 +68,7 @@ export default function OwnerDashboardV2Page() {
               {hasNumbers ? (
                 <>
                   <DriversGroupModeCard key={selected.id} />
+                  <AutomationCard numbers={numbers} />
                   <MessageSettingsCard
                     key={`message-settings-${selected.id}`}
                   />
