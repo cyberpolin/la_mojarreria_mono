@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDashboardOrder, reorderCards } from "./dashboardLayout";
+import {
+  normalizeDashboardOrder,
+  placeCard,
+  reorderCards,
+} from "./dashboardLayout";
 
 test("drops unknown cards and keeps the rest in place", () => {
   assert.deepEqual(
     normalizeDashboardOrder(["expenses", "users", "expenses", "nope"]),
     ["expenses", "users", "drivers", "automation", "messages", "numbers"],
+  );
+});
+
+test("places a card at the drop index without moving hidden cards", () => {
+  const order = [
+    "drivers",
+    "automation",
+    "messages",
+    "users",
+    "expenses",
+    "numbers",
+  ];
+  assert.deepEqual(placeCard(order, order, "numbers", 0)[0], "numbers");
+  assert.deepEqual(
+    placeCard(order, ["numbers"], "numbers", 0).at(-1),
+    "numbers",
   );
 });
 

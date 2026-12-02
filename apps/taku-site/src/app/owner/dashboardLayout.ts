@@ -47,6 +47,27 @@ export function normalizeDashboardOrder(value: unknown): DashboardCardId[] {
   return order;
 }
 
+export function placeCard(
+  order: readonly string[],
+  visible: readonly string[],
+  id: string,
+  index: number,
+) {
+  if (!visible.includes(id)) return normalizeDashboardOrder(order);
+  const rest = visible.filter((item) => item !== id);
+  const at = Math.max(0, Math.min(index, rest.length));
+  const nextVisible = [...rest.slice(0, at), id, ...rest.slice(at)];
+  let cursor = 0;
+  return normalizeDashboardOrder(
+    order.map((item) => {
+      if (!visible.includes(item)) return item;
+      const next = nextVisible[cursor];
+      cursor += 1;
+      return next ?? item;
+    }),
+  );
+}
+
 export function reorderCards(
   order: readonly string[],
   visible: readonly string[],

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { takuApi, takuList } from "@/lib/taku-api";
 import { Button, Field, Input } from "@/components/inbox/ui";
+import { CardDragHandle } from "./cardDrag";
 
 export type OwnerExpense = {
   id: string;
@@ -143,9 +144,12 @@ export function ExpensesCard() {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Gastos
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <CardDragHandle />
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+            Gastos
+          </p>
+        </div>
         <button
           type="button"
           onClick={openCreate}

@@ -13,6 +13,7 @@ import { cx } from "@/components/inbox/helpers";
 import {
   DASHBOARD_CARD_IDS,
   fetchDashboardLayout,
+  placeCard,
   readDashboardLayout,
   reorderCards,
   saveDashboardLayout,
@@ -20,6 +21,7 @@ import {
   type DashboardCardId,
   type DashboardLayout,
 } from "./dashboardLayout";
+import { CardDragProvider } from "./cardDrag";
 
 const CARD_LABELS: Record<DashboardCardId, string> = {
   drivers: "Grupo de repartidores",
@@ -61,11 +63,19 @@ export function OwnerDashboardGrid({
 }) {
   const userId = getWorkspaceSession()?.user.id ?? "local";
   const [order, setOrder] = useState<DashboardCardId[]>(defaultLayout().order);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<DashboardCardId | null>(null);
+  const [ghost, setGhost] = useState<{
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const orderRef = useRef(order);
-  const startOrder = useRef<string>("");
-  const dragging = useRef<string | null>(null);
+  const startOrder = useRef<DashboardCardId[]>([]);
+  const dragging = useRef<DashboardCardId | null>(null);
   const visibleIds = (
     hasNumbers ? DASHBOARD_CARD_IDS : (["numbers"] as const)
   ).filter((id) => order.includes(id));
@@ -143,14 +153,51 @@ export function OwnerDashboardGrid({
     remember(next);
   }
 
+  function indexAt(x: number, y: number) {
+    const nodes = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-card-id]:not([data-dragging])",
+      ),
+    ];
+    let index = nodes.length;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const rect = nodes[i]?.getBoundingClientRect();
+      if (!rect) continue;
+      const inRow = y >= rect.top && y <= rect.bottom;
+      if (inRow) {
+        if (x < rect.left + rect.width / 2) {
+          index = i;
+          break;
+        }
+        continue;
+      }
+      if (y < rect.top) {
+        index = i;
+        break;
+      }
+    }
+    return index;
+  }
+
   function onPointerDown(
     event: ReactPointerEvent<HTMLButtonElement>,
-    id: string,
+    id: DashboardCardId,
   ) {
     if (event.button !== 0) return;
+    const card = event.currentTarget.closest("[data-card-id]");
+    if (!(card instanceof HTMLElement)) return;
+    const rect = card.getBoundingClientRect();
     dragging.current = id;
-    startOrder.current = orderRef.current.join("|");
+    startOrder.current = orderRef.current;
     setDraggingId(id);
+    setGhost({
+      x: event.clientX,
+      y: event.clientY,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -159,27 +206,26 @@ export function OwnerDashboardGrid({
     if (!from) return;
     if (event.clientY < 72) window.scrollBy(0, -16);
     else if (event.clientY > window.innerHeight - 72) window.scrollBy(0, 16);
-    const nodes = document.querySelectorAll<HTMLElement>("[data-card-id]");
-    let target: string | null = null;
-    let best = Number.POSITIVE_INFINITY;
-    nodes.forEach((node) => {
-      const rect = node.getBoundingClientRect();
-      const dx = rect.left + rect.width / 2 - event.clientX;
-      const dy = rect.top + rect.height / 2 - event.clientY;
-      const distance = dx * dx + dy * dy;
-      if (distance < best) {
-        best = distance;
-        target = node.dataset.cardId ?? null;
-      }
-    });
-    if (target) moveTo(from, target);
+    setGhost((current) =>
+      current ? { ...current, x: event.clientX, y: event.clientY } : current,
+    );
+    const index = indexAt(event.clientX, event.clientY);
+    const next = placeCard(orderRef.current, visibleRef.current, from, index);
+    if (next.join("|") !== orderRef.current.join("|")) remember(next);
   }
 
-  function finishDrag() {
-    const moved = startOrder.current !== orderRef.current.join("|");
+  function finishDrag(cancelled = false) {
+    if (!dragging.current) return;
+    const start = startOrder.current;
+    const moved = start.join("|") !== orderRef.current.join("|");
     dragging.current = null;
-    startOrder.current = "";
+    startOrder.current = [];
     setDraggingId(null);
+    setGhost(null);
+    if (cancelled) {
+      if (start.length) remember(start);
+      return;
+    }
     if (moved) commit(orderRef.current);
   }
 
@@ -199,42 +245,74 @@ export function OwnerDashboardGrid({
           hasNumbers ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "grid gap-4"
         }
       >
-        {shown.map((id) => (
-          <div
-            key={id}
-            data-card-id={id}
-            className={cx("min-w-0", draggingId === id && "opacity-70")}
-          >
-            <button
-              type="button"
-              aria-label={`Mover ${CARD_LABELS[id]}`}
-              onPointerDown={(event) => onPointerDown(event, id)}
-              onPointerMove={onPointerMove}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              onKeyDown={(event) => {
-                if (
-                  event.key !== "ArrowUp" &&
-                  event.key !== "ArrowDown" &&
-                  event.key !== "ArrowLeft" &&
-                  event.key !== "ArrowRight"
-                ) {
-                  return;
-                }
-                event.preventDefault();
-                moveByKey(
-                  id,
-                  event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1,
-                );
-              }}
-              className="mb-2 flex h-11 w-full cursor-grab touch-none select-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:border-slate-950 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 active:cursor-grabbing md:w-auto"
+        {shown.map((id) => {
+          const draggingThis = draggingId === id;
+          return (
+            <div
+              key={id}
+              data-card-id={id}
+              data-dragging={draggingThis ? "" : undefined}
+              className="min-w-0"
             >
-              <GripIcon />
-              Mover
-            </button>
-            {cards[id]}
-          </div>
-        ))}
+              {draggingThis && ghost ? (
+                <div
+                  aria-hidden
+                  className="flex items-center justify-center rounded-xl border border-dashed border-slate-400 bg-slate-50 text-sm font-semibold text-slate-600"
+                  style={{ height: ghost.height }}
+                >
+                  Soltar aqui
+                </div>
+              ) : null}
+              <div
+                className={cx(draggingThis && ghost && "fixed z-50 shadow-sm")}
+                style={
+                  draggingThis && ghost
+                    ? {
+                        left: ghost.x - ghost.offsetX,
+                        top: ghost.y - ghost.offsetY,
+                        width: ghost.width,
+                      }
+                    : undefined
+                }
+              >
+                <CardDragProvider
+                  handle={
+                    <button
+                      type="button"
+                      aria-label={`Mover ${CARD_LABELS[id]}`}
+                      onPointerDown={(event) => onPointerDown(event, id)}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={() => finishDrag()}
+                      onPointerCancel={() => finishDrag(true)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "ArrowUp" &&
+                          event.key !== "ArrowDown" &&
+                          event.key !== "ArrowLeft" &&
+                          event.key !== "ArrowRight"
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        moveByKey(
+                          id,
+                          event.key === "ArrowUp" || event.key === "ArrowLeft"
+                            ? -1
+                            : 1,
+                        );
+                      }}
+                      className="inline-flex size-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 active:cursor-grabbing"
+                    >
+                      <GripIcon />
+                    </button>
+                  }
+                >
+                  {cards[id]}
+                </CardDragProvider>
+              </div>
+            </div>
+          );
+        })}
       </div>
       {saveError ? <p className="text-sm text-slate-700">{saveError}</p> : null}
     </>

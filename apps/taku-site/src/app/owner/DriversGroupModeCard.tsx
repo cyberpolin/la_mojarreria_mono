@@ -13,6 +13,7 @@ import {
   updateDriversPhone,
 } from "@/components/inbox/api";
 import { cx, isAccountConnected } from "@/components/inbox/helpers";
+import { CardDragHandle } from "./cardDrag";
 import type { DriversGroupMode } from "@/components/inbox/helpers";
 import type {
   InboxConversation,
@@ -248,9 +249,12 @@ export function DriversGroupModeCard() {
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
         Grupo de repartidores
       </p>
-      <h2 className="mt-2 text-lg font-semibold text-slate-950">
-        Destino de pedidos
-      </h2>
+      <div className="mt-2 flex items-center gap-2">
+        <CardDragHandle />
+        <h2 className="text-lg font-semibold text-slate-950">
+          Destino de pedidos
+        </h2>
+      </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Cambia esto en produccion para mandar pedidos al destino de pruebas sin
         tocar el de ahora.

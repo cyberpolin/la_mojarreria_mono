@@ -11,6 +11,7 @@ import {
   DEFAULT_OWNER_ALERT_MESSAGE,
 } from "@/components/inbox/orderMessages";
 import { Button, Field, Input, TextArea } from "@/components/inbox/ui";
+import { CardDragHandle } from "./cardDrag";
 
 const DEFAULT_ORDER_MESSAGE = "Pedido por favor";
 const DEFAULT_ALERT_PHONES = ["9931175435"];
@@ -159,9 +160,12 @@ export function MessageSettingsCard() {
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
         Repartidores
       </p>
-      <h2 className="mt-2 text-lg font-semibold text-slate-950">
-        Configuracion de mensajes
-      </h2>
+      <div className="mt-2 flex items-center gap-2">
+        <CardDragHandle />
+        <h2 className="text-lg font-semibold text-slate-950">
+          Configuracion de mensajes
+        </h2>
+      </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         El aviso al levantar un pedido, los textos para el cliente y el
         repartidor, y la alerta de retraso.

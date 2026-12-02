@@ -16,6 +16,7 @@ import {
 } from "./businessHoursStatus";
 import type { OwnerBotSettings, OwnerBusinessHours } from "./numberTypes";
 import type { OwnerWhatsAppNumber } from "./WhatsAppNumbersCard";
+import { CardDragHandle } from "./cardDrag";
 
 function useDelayedFlag(active: boolean, delay = 200) {
   const [visible, setVisible] = useState(false);
@@ -423,9 +424,12 @@ export function AutomationCard({
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 md:p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-        Automatizacion
-      </p>
+      <div className="flex items-center gap-2">
+        <CardDragHandle />
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+          Automatizacion
+        </p>
+      </div>
       <div className="mt-5 grid gap-1">
         {numbers.map((number) => (
           <NumberOptions

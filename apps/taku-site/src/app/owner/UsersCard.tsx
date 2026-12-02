@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getWorkspaceSession, takuApi, takuPaginated } from "@/lib/taku-api";
 import { Badge, Button, Field, Input, Select } from "@/components/inbox/ui";
+import { CardDragHandle } from "./cardDrag";
 
 export type OwnerUser = {
   id: string;
@@ -171,9 +172,12 @@ export function UsersCard() {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Usuarios
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <CardDragHandle />
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+            Usuarios
+          </p>
+        </div>
         <button
           type="button"
           onClick={openCreate}

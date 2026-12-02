@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/inbox/ui";
 import { cx } from "@/components/inbox/helpers";
+import { CardDragHandle } from "./cardDrag";
 
 export type OwnerWhatsAppNumber = {
   id: string;
@@ -131,9 +132,12 @@ export function WhatsAppNumbersCard({
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Numeros conectados
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <CardDragHandle />
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+            Numeros conectados
+          </p>
+        </div>
         <button
           type="button"
           onClick={onAddNumber}
