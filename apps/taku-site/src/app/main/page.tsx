@@ -2530,6 +2530,7 @@ function AutomationSectionConnected({
   const [loadingNumberSettings, setLoadingNumberSettings] = useState(false);
   const [savingNumberSettings, setSavingNumberSettings] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
+  const [showCreateBot, setShowCreateBot] = useState(false);
   const [creatingBlockedContact, setCreatingBlockedContact] = useState(false);
   const [assigningBot, setAssigningBot] = useState(false);
   const [savingBlockedContactId, setSavingBlockedContactId] = useState<
@@ -2728,6 +2729,7 @@ function AutomationSectionConnected({
       setLocalBots((current) => [...current, created]);
       setBotName("");
       setInstructions("");
+      setShowCreateBot(false);
       setMessage("Bot creado y provisionado en Bot Service.");
       onRefresh();
     } catch (error) {
@@ -3075,13 +3077,23 @@ function AutomationSectionConnected({
                 </Field>
               </div>
             </section>
+          </div>
 
-            <form
-              onSubmit={createBot}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-            >
-              <h2 className="font-semibold text-slate-950">Crear bot</h2>
-              <div className="mt-5 grid gap-4">
+          <section className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h2 className="font-semibold text-slate-950">Bots</h2>
+                <Badge>{localBots.length}</Badge>
+              </div>
+              <Button onClick={() => setShowCreateBot((current) => !current)}>
+                {showCreateBot ? "Cerrar" : "Agregar nuevo bot"}
+              </Button>
+            </div>
+            {showCreateBot ? (
+              <form
+                onSubmit={createBot}
+                className="mt-5 grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4"
+              >
                 <Field label="Nombre">
                   <Input
                     placeholder="Ej. Ventas automaticas"
@@ -3096,34 +3108,29 @@ function AutomationSectionConnected({
                     onChange={setInstructions}
                   />
                 </Field>
-                <Button
-                  type="submit"
-                  disabled={
-                    !botName.trim() || !instructions.trim() || creatingBot
-                  }
-                >
-                  {creatingBot ? "Creando..." : "Crear bot"}
-                </Button>
-              </div>
-            </form>
-          </div>
-
-          <section className="rounded-lg border border-slate-200 bg-white p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-950">Bots</h2>
-              <Badge>{localBots.length}</Badge>
-            </div>
+                <div>
+                  <Button
+                    type="submit"
+                    disabled={
+                      !botName.trim() || !instructions.trim() || creatingBot
+                    }
+                  >
+                    {creatingBot ? "Creando..." : "Agregar nuevo bot"}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
             <div className="mt-5 overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left text-sm">
+              <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
                   <tr>
                     {[
                       "Nombre",
+                      "Acciones",
                       "Estado",
                       "Assistant",
                       "Client ID",
                       "Token",
-                      "Acciones",
                     ].map((head) => (
                       <th key={head} className="px-4 py-3">
                         {head}
@@ -3138,21 +3145,9 @@ function AutomationSectionConnected({
                         {bot.name}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge>{bot.status}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {bot.externalAssistantId ?? "-"}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {bot.clientId ?? "-"}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {bot.hasClientToken ? "Configurado" : "Falta"}
-                      </td>
-                      <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-2">
                           <Button
-                            variant="ghost"
+                            variant="secondary"
                             disabled={savingBotEdit || deletingBotId === bot.id}
                             onClick={() => startEditingBot(bot)}
                           >
@@ -3178,7 +3173,7 @@ function AutomationSectionConnected({
                                 : "Reactivar"}
                           </Button>
                           <Button
-                            variant="secondary"
+                            variant="ghost"
                             disabled={
                               savingBotStatusId === bot.id ||
                               deletingBotId === bot.id
@@ -3190,6 +3185,18 @@ function AutomationSectionConnected({
                               : "Eliminar"}
                           </Button>
                         </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge>{bot.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {bot.externalAssistantId ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {bot.clientId ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {bot.hasClientToken ? "Configurado" : "Falta"}
                       </td>
                     </tr>
                   ))}
