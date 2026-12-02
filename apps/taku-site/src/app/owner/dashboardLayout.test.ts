@@ -9,7 +9,15 @@ import {
 test("drops unknown cards and keeps the rest in place", () => {
   assert.deepEqual(
     normalizeDashboardOrder(["expenses", "users", "expenses", "nope"]),
-    ["expenses", "users", "drivers", "automation", "messages", "numbers"],
+    [
+      "expenses",
+      "users",
+      "drivers",
+      "automation",
+      "messages",
+      "numbers",
+      "menu",
+    ],
   );
 });
 
@@ -23,10 +31,8 @@ test("places a card at the drop index without moving hidden cards", () => {
     "numbers",
   ];
   assert.deepEqual(placeCard(order, order, "numbers", 0)[0], "numbers");
-  assert.deepEqual(
-    placeCard(order, ["numbers"], "numbers", 0).at(-1),
-    "numbers",
-  );
+  assert.equal(placeCard(order, ["numbers"], "numbers", 0).at(-2), "numbers");
+  assert.equal(placeCard(order, ["numbers"], "numbers", 0).at(-1), "menu");
 });
 
 test("reorders only the cards that are on screen", () => {
@@ -38,9 +44,13 @@ test("reorders only the cards that are on screen", () => {
     "expenses",
     "numbers",
   ];
-  assert.deepEqual(
-    reorderCards(order, ["numbers"], "numbers", "numbers").at(-1),
+  assert.equal(
+    reorderCards(order, ["numbers"], "numbers", "numbers").at(-2),
     "numbers",
+  );
+  assert.equal(
+    reorderCards(order, ["numbers"], "numbers", "numbers").at(-1),
+    "menu",
   );
   assert.deepEqual(
     reorderCards(order, order, "numbers", "drivers")[0],

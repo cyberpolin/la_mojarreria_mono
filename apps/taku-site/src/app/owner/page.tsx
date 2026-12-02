@@ -11,6 +11,7 @@ import { AutomationCard } from "./AutomationCard";
 import { DriversGroupModeCard } from "./DriversGroupModeCard";
 import { MessageSettingsCard } from "./AssignmentMessagesCard";
 import { ExpensesCard } from "./ExpensesCard";
+import { MenuCard } from "./MenuCard";
 import { UsersCard } from "./UsersCard";
 import {
   WhatsAppNumbersCard,
@@ -69,6 +70,7 @@ export default function OwnerDashboardV2Page() {
                 messages: <MessageSettingsCard />,
                 users: <UsersCard />,
                 expenses: <ExpensesCard />,
+                menu: <MenuCard />,
                 numbers: (
                   <WhatsAppNumbersCard
                     numbers={numbers}

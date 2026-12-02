@@ -30,6 +30,7 @@ const CARD_LABELS: Record<DashboardCardId, string> = {
   users: "Usuarios",
   expenses: "Gastos",
   numbers: "Numeros",
+  menu: "Menu",
 };
 
 function GripIcon() {
@@ -77,7 +78,7 @@ export function OwnerDashboardGrid({
   const startOrder = useRef<DashboardCardId[]>([]);
   const dragging = useRef<DashboardCardId | null>(null);
   const visibleIds = (
-    hasNumbers ? DASHBOARD_CARD_IDS : (["numbers"] as const)
+    hasNumbers ? DASHBOARD_CARD_IDS : (["numbers", "menu"] as const)
   ).filter((id) => order.includes(id));
   const visibleRef = useRef(visibleIds);
   visibleRef.current = visibleIds;

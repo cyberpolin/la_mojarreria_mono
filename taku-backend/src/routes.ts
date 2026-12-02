@@ -89,6 +89,17 @@ import {
   parseAmountCents,
   sortDailyExpenses,
 } from "./services/dailyExpenses.js";
+import { destroyMenuImage, uploadMenuImage } from "./services/menuImages.js";
+import {
+  MENU_CATEGORY_MAX,
+  MENU_DESCRIPTION_MAX,
+  decodeMenuImage,
+  menuItemView,
+  normalizeMenuName,
+  parseMenuPriceCents,
+  readMenuOptionalText,
+  sortMenuItems,
+} from "./services/menuItems.js";
 import {
   analyzeBotResponderProbability,
   isBotResponderConfirmation,
@@ -123,6 +134,7 @@ import type {
   WhatsAppStatus,
   AttendancePunch,
   DailyExpense,
+  MenuItem,
   DayClose,
   DriversGroupMode,
   FaqAutoReply,
@@ -1448,6 +1460,121 @@ function validateWebhook(req: Request, secret: string) {
       message: "Firma invalida.",
     });
   }
+}
+
+function readMenuDraft(body: {
+  name?: unknown;
+  description?: unknown;
+  category?: unknown;
+  amount?: unknown;
+  priceCents?: unknown;
+  available?: unknown;
+}) {
+  const name = normalizeMenuName(body?.name);
+  if (!name) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "El nombre es invalido.",
+    });
+  }
+  const description = readMenuOptionalText(
+    body?.description,
+    MENU_DESCRIPTION_MAX,
+  );
+  if (!description.ok) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "La descripcion es invalida.",
+    });
+  }
+  const category = readMenuOptionalText(body?.category, MENU_CATEGORY_MAX);
+  if (!category.ok) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "La categoria es invalida.",
+    });
+  }
+  const priceCents = parseMenuPriceCents({
+    amount: body?.amount,
+    priceCents: body?.priceCents,
+  });
+  if (priceCents == null) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "El precio debe ser 0 o mayor.",
+    });
+  }
+  return {
+    name,
+    description: description.value,
+    category: category.value,
+    priceCents,
+    available: typeof body?.available === "boolean" ? body.available : true,
+  };
+}
+
+function readMenuImage(value: unknown) {
+  if (value == null) return null;
+  const decoded = decodeMenuImage(value);
+  if (!decoded.ok) {
+    throw new ApiError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message:
+        decoded.reason === "too_large"
+          ? "La foto debe pesar hasta 1.5 MB."
+          : "La foto debe ser JPG, PNG o WebP.",
+    });
+  }
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (raw.startsWith("data:image/")) return raw;
+  return `data:${decoded.mime};base64,${decoded.bytes.toString("base64")}`;
+}
+
+function findActiveMenuItem(
+  items: MenuItem[],
+  workspaceId: string,
+  itemId: string,
+) {
+  const found = items.find(
+    (item) =>
+      item.id === itemId &&
+      item.workspaceId === workspaceId &&
+      !item.archivedAt,
+  );
+  if (!found) {
+    throw new ApiError({
+      status: 404,
+      code: "MENU_ITEM_NOT_FOUND",
+      message: "Platillo no encontrado.",
+    });
+  }
+  return found;
+}
+
+function assertMenuNameAvailable(
+  items: MenuItem[],
+  workspaceId: string,
+  name: string,
+  exceptId?: string,
+) {
+  const taken = items.some(
+    (item) =>
+      item.workspaceId === workspaceId &&
+      !item.archivedAt &&
+      item.id !== exceptId &&
+      item.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (!taken) return;
+  throw new ApiError({
+    status: 409,
+    code: "DUPLICATED_MENU_ITEM_NAME",
+    message: "Ya existe un platillo con ese nombre.",
+  });
 }
 
 export function createApiRouter(store: JsonStore, realtime: Realtime) {
@@ -8169,6 +8296,293 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         entityType: "daily_expense",
         entityId: item.id,
         metadata: { date: item.date, amountCents: item.amountCents },
+      });
+      ok(res, { id: item.id });
+    }),
+  );
+
+  router.get(
+    "/menu-items",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const database = await store.read();
+      const rows = sortMenuItems(
+        database.menuItems.filter(
+          (item) =>
+            item.workspaceId === context.workspace.id && !item.archivedAt,
+        ),
+      ).map(menuItemView);
+      ok(res, rows);
+    }),
+  );
+
+  router.post(
+    "/menu-items",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const draft = readMenuDraft(req.body);
+      const image = readMenuImage(req.body?.imageBase64);
+      const itemId = id("menu_item");
+      const uploaded = image
+        ? await uploadMenuImage({
+            dataUrl: image,
+            workspaceSlug: context.workspace.slug,
+            itemId,
+          })
+        : null;
+      let item: MenuItem;
+      try {
+        item = await store.update((database) => {
+          assertMenuNameAvailable(
+            database.menuItems,
+            context.workspace.id,
+            draft.name,
+          );
+          const stamp = now();
+          const active = database.menuItems.filter(
+            (found) =>
+              found.workspaceId === context.workspace.id && !found.archivedAt,
+          );
+          const created: MenuItem = {
+            id: itemId,
+            workspaceId: context.workspace.id,
+            name: draft.name,
+            description: draft.description,
+            category: draft.category,
+            priceCents: draft.priceCents,
+            available: draft.available,
+            sortOrder:
+              active.reduce(
+                (max, found) => Math.max(max, found.sortOrder),
+                -1,
+              ) + 1,
+            imagePublicId: uploaded?.publicId ?? null,
+            imageUrl: uploaded?.url ?? null,
+            archivedAt: null,
+            createdAt: stamp,
+            updatedAt: stamp,
+          };
+          database.menuItems.push(created);
+          return created;
+        });
+      } catch (error) {
+        if (uploaded) await destroyMenuImage(uploaded.publicId);
+        throw error;
+      }
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "menu_item.created",
+        entityType: "menu_item",
+        entityId: item.id,
+        metadata: { name: item.name, priceCents: item.priceCents },
+      });
+      ok(res, menuItemView(item), 201);
+    }),
+  );
+
+  router.patch(
+    "/menu-items/:id",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const itemId = requireString(req.params.id, "id");
+      const hasImage = Object.prototype.hasOwnProperty.call(
+        req.body ?? {},
+        "imageBase64",
+      );
+      const image = hasImage ? readMenuImage(req.body?.imageBase64) : undefined;
+      const uploaded =
+        typeof image === "string"
+          ? await uploadMenuImage({
+              dataUrl: image,
+              workspaceSlug: context.workspace.slug,
+              itemId,
+            })
+          : null;
+      let previousPublicId: string | null = null;
+      let item: MenuItem;
+      try {
+        item = await store.update((database) => {
+          const found = findActiveMenuItem(
+            database.menuItems,
+            context.workspace.id,
+            itemId,
+          );
+          if (req.body?.name != null) {
+            const name = normalizeMenuName(req.body.name);
+            if (!name) {
+              throw new ApiError({
+                status: 400,
+                code: "VALIDATION_ERROR",
+                message: "El nombre es invalido.",
+              });
+            }
+            assertMenuNameAvailable(
+              database.menuItems,
+              context.workspace.id,
+              name,
+              found.id,
+            );
+            found.name = name;
+          }
+          if (
+            Object.prototype.hasOwnProperty.call(req.body ?? {}, "description")
+          ) {
+            const description = readMenuOptionalText(
+              req.body?.description,
+              MENU_DESCRIPTION_MAX,
+            );
+            if (!description.ok) {
+              throw new ApiError({
+                status: 400,
+                code: "VALIDATION_ERROR",
+                message: "La descripcion es invalida.",
+              });
+            }
+            found.description = description.value;
+          }
+          if (
+            Object.prototype.hasOwnProperty.call(req.body ?? {}, "category")
+          ) {
+            const category = readMenuOptionalText(
+              req.body?.category,
+              MENU_CATEGORY_MAX,
+            );
+            if (!category.ok) {
+              throw new ApiError({
+                status: 400,
+                code: "VALIDATION_ERROR",
+                message: "La categoria es invalida.",
+              });
+            }
+            found.category = category.value;
+          }
+          if (req.body?.amount != null || req.body?.priceCents != null) {
+            const priceCents = parseMenuPriceCents({
+              amount: req.body?.amount,
+              priceCents: req.body?.priceCents,
+            });
+            if (priceCents == null) {
+              throw new ApiError({
+                status: 400,
+                code: "VALIDATION_ERROR",
+                message: "El precio debe ser 0 o mayor.",
+              });
+            }
+            found.priceCents = priceCents;
+          }
+          if (typeof req.body?.available === "boolean") {
+            found.available = req.body.available;
+          }
+          if (uploaded) {
+            previousPublicId = found.imagePublicId;
+            found.imagePublicId = uploaded.publicId;
+            found.imageUrl = uploaded.url;
+          } else if (image === null) {
+            previousPublicId = found.imagePublicId;
+            found.imagePublicId = null;
+            found.imageUrl = null;
+          }
+          found.updatedAt = now();
+          return found;
+        });
+      } catch (error) {
+        if (uploaded) await destroyMenuImage(uploaded.publicId);
+        throw error;
+      }
+      if (previousPublicId && previousPublicId !== uploaded?.publicId) {
+        await destroyMenuImage(previousPublicId);
+      }
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "menu_item.updated",
+        entityType: "menu_item",
+        entityId: item.id,
+        metadata: null,
+      });
+      ok(res, menuItemView(item));
+    }),
+  );
+
+  router.post(
+    "/menu-items/:id/move",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const itemId = requireString(req.params.id, "id");
+      const direction = req.body?.direction;
+      if (direction !== "up" && direction !== "down") {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "La direccion es invalida.",
+        });
+      }
+      const item = await store.update((database) => {
+        const rows = sortMenuItems(
+          database.menuItems.filter(
+            (found) =>
+              found.workspaceId === context.workspace.id && !found.archivedAt,
+          ),
+        );
+        const index = rows.findIndex((found) => found.id === itemId);
+        if (index < 0) {
+          throw new ApiError({
+            status: 404,
+            code: "MENU_ITEM_NOT_FOUND",
+            message: "Platillo no encontrado.",
+          });
+        }
+        const target = direction === "up" ? index - 1 : index + 1;
+        if (target < 0 || target >= rows.length) return rows[index];
+        const next = rows.slice();
+        const [moved] = next.splice(index, 1);
+        if (!moved) return rows[index];
+        next.splice(target, 0, moved);
+        const stamp = now();
+        next.forEach((found, order) => {
+          found.sortOrder = order;
+          found.updatedAt = stamp;
+        });
+        return moved;
+      });
+      ok(res, menuItemView(item));
+    }),
+  );
+
+  router.delete(
+    "/menu-items/:id",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const itemId = requireString(req.params.id, "id");
+      let removedPublicId: string | null = null;
+      const item = await store.update((database) => {
+        const found = findActiveMenuItem(
+          database.menuItems,
+          context.workspace.id,
+          itemId,
+        );
+        const stamp = now();
+        removedPublicId = found.imagePublicId;
+        found.archivedAt = stamp;
+        found.imagePublicId = null;
+        found.imageUrl = null;
+        found.updatedAt = stamp;
+        return found;
+      });
+      await destroyMenuImage(removedPublicId);
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "menu_item.archived",
+        entityType: "menu_item",
+        entityId: item.id,
+        metadata: { name: item.name },
       });
       ok(res, { id: item.id });
     }),

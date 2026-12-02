@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  MENU_IMAGE_MAX_BYTES,
+  decodeMenuImage,
+  normalizeMenuName,
+  parseMenuPriceCents,
+  readMenuOptionalText,
+} from "./menuItems.js";
+
+test("parses a menu price and allows zero", () => {
+  assert.equal(parseMenuPriceCents({ amount: "0" }), 0);
+  assert.equal(parseMenuPriceCents({ amount: "18,5" }), 1850);
+  assert.equal(parseMenuPriceCents({ priceCents: 18000 }), 18000);
+});
+
+test("rejects a negative or invalid menu price", () => {
+  assert.equal(parseMenuPriceCents({ amount: -1 }), null);
+  assert.equal(parseMenuPriceCents({ amount: "abc" }), null);
+  assert.equal(parseMenuPriceCents({ priceCents: 1.5 }), null);
+  assert.equal(parseMenuPriceCents({}), null);
+});
+
+test("trims a menu name and rejects an empty or long one", () => {
+  assert.equal(normalizeMenuName("  Mojarra  frita "), "Mojarra frita");
+  assert.equal(normalizeMenuName("   "), null);
+  assert.equal(normalizeMenuName("a".repeat(81)), null);
+});
+
+test("keeps optional text empty and rejects text past the limit", () => {
+  assert.deepEqual(readMenuOptionalText("  ", 40), { ok: true, value: null });
+  assert.deepEqual(readMenuOptionalText("Bebidas", 40), {
+    ok: true,
+    value: "Bebidas",
+  });
+  assert.deepEqual(readMenuOptionalText("a".repeat(41), 40), { ok: false });
+});
+
+test("accepts a jpeg and rejects a file over 1.5 MB or an unknown type", () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+  const decoded = decodeMenuImage(jpeg.toString("base64"));
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) assert.equal(decoded.mime, "image/jpeg");
+
+  const huge = Buffer.alloc(MENU_IMAGE_MAX_BYTES + 1, 0);
+  huge[0] = 0xff;
+  huge[1] = 0xd8;
+  huge[2] = 0xff;
+  assert.deepEqual(decodeMenuImage(huge.toString("base64")), {
+    ok: false,
+    reason: "too_large",
+  });
+  assert.deepEqual(decodeMenuImage(Buffer.from("hello").toString("base64")), {
+    ok: false,
+    reason: "unsupported",
+  });
+});

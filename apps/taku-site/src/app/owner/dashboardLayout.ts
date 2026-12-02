@@ -7,6 +7,7 @@ export const DASHBOARD_CARD_IDS = [
   "users",
   "expenses",
   "numbers",
+  "menu",
 ] as const;
 
 export type DashboardCardId = (typeof DASHBOARD_CARD_IDS)[number];

@@ -365,6 +365,22 @@ export type AttendancePunch = {
   createdAt: string;
 };
 
+export type MenuItem = {
+  id: string;
+  workspaceId: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  priceCents: number;
+  available: boolean;
+  sortOrder: number;
+  imagePublicId: string | null;
+  imageUrl: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type DailyExpense = {
   id: string;
   workspaceId: string;
@@ -454,6 +470,7 @@ export type Database = {
   weekCloses: WeekClose[];
   dayCloses: DayClose[];
   dailyExpenses: DailyExpense[];
+  menuItems: MenuItem[];
   attendancePunches: AttendancePunch[];
   auditLogs: AuditLog[];
   refreshTokens: Array<{

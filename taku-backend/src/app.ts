@@ -31,7 +31,7 @@ export function createApp(store: JsonStore, realtime: Realtime) {
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     }),
   );
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "3mb" }));
   app.get("/", (_req, res) => {
     res.json({
       ok: true,

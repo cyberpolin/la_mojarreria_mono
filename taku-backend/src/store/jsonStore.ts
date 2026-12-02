@@ -41,6 +41,7 @@ import type {
   Conversation,
   CustomerLocation,
   DailyExpense,
+  MenuItem,
   Database,
   Membership,
   Message,
@@ -91,6 +92,7 @@ function createEmptyDatabase(): Database {
     weekCloses: [],
     dayCloses: [],
     dailyExpenses: [],
+    menuItems: [],
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],
@@ -127,6 +129,11 @@ function ensureDatabaseCollections(database: Database) {
   target.weekCloses ??= [];
   target.dayCloses ??= [];
   target.dailyExpenses ??= [];
+  target.menuItems ??= [];
+  for (const item of target.menuItems) {
+    item.imagePublicId ??= null;
+    item.imageUrl ??= null;
+  }
   target.attendancePunches ??= [];
   for (const account of target.whatsappAccounts) {
     account.timeClockEnabled ??= false;
@@ -809,6 +816,7 @@ function createTestSeed(): Database {
         updatedAt: timestamp,
       },
     ] as DailyExpense[],
+    menuItems: [] as MenuItem[],
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],

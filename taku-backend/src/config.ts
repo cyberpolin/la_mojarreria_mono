@@ -166,6 +166,12 @@ export const config = {
     "TAKU_BOT_RESPONDER_PROBE_COOLDOWN_MS",
     6 * 60 * 60 * 1000,
   ),
+  cloudinary: {
+    cloudName: stringValue("CLOUDINARY_CLOUD_NAME", ""),
+    apiKey: stringValue("CLOUDINARY_API_KEY", ""),
+    apiSecret: stringValue("CLOUDINARY_API_SECRET", ""),
+    folder: stringValue("CLOUDINARY_API_FOLDER", "mojarreria"),
+  },
 } as const;
 
 export const isDemoSeedEnvironment =
