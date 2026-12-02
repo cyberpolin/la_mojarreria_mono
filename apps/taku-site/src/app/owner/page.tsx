@@ -6,6 +6,7 @@ import { takuApi } from "@/lib/taku-api";
 import { Button } from "@/components/inbox/ui";
 import { AddNumberModal } from "./AddNumberForm";
 import { OwnerShell } from "./OwnerShell";
+import { OwnerDashboardGrid } from "./OwnerDashboardGrid";
 import { AutomationCard } from "./AutomationCard";
 import { DriversGroupModeCard } from "./DriversGroupModeCard";
 import { MessageSettingsCard } from "./AssignmentMessagesCard";
@@ -58,48 +59,46 @@ export default function OwnerDashboardV2Page() {
 
         return (
           <>
-            <div
-              className={
-                hasNumbers
-                  ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3"
-                  : "grid gap-4"
-              }
-            >
-              {hasNumbers ? (
-                <>
-                  <DriversGroupModeCard key={selected.id} />
-                  <AutomationCard numbers={numbers} />
-                  <MessageSettingsCard
-                    key={`message-settings-${selected.id}`}
+            <OwnerDashboardGrid
+              key={selected.id}
+              workspaceId={selected.id}
+              hasNumbers={hasNumbers}
+              cards={{
+                drivers: <DriversGroupModeCard />,
+                automation: <AutomationCard numbers={numbers} />,
+                messages: <MessageSettingsCard />,
+                users: <UsersCard />,
+                expenses: <ExpensesCard />,
+                numbers: (
+                  <WhatsAppNumbersCard
+                    numbers={numbers}
+                    isLoading={isLoadingNumbers}
+                    onEditNumber={(numberId) =>
+                      router.push(`/owner/numbers/${numberId}`)
+                    }
+                    onDeleteNumber={(number) => {
+                      setDeleteError(null);
+                      setDeleting(number);
+                    }}
+                    onAddNumber={() => setIsAddingNumber(true)}
+                    onEditAutoReplies={(numberId) =>
+                      router.push(`/owner/numbers/${numberId}/auto-replies`)
+                    }
+                    onOpenInbox={(number) => {
+                      const phone = (number.phoneNumber ?? "").replace(
+                        /\D/g,
+                        "",
+                      );
+                      router.push(
+                        phone
+                          ? `/conversation-mobile/${phone}`
+                          : "/conversation-mobile",
+                      );
+                    }}
                   />
-                  <UsersCard key={`users-${selected.id}`} />
-                  <ExpensesCard key={`expenses-${selected.id}`} />
-                </>
-              ) : null}
-              <WhatsAppNumbersCard
-                numbers={numbers}
-                isLoading={isLoadingNumbers}
-                onEditNumber={(numberId) =>
-                  router.push(`/owner/numbers/${numberId}`)
-                }
-                onDeleteNumber={(number) => {
-                  setDeleteError(null);
-                  setDeleting(number);
-                }}
-                onAddNumber={() => setIsAddingNumber(true)}
-                onEditAutoReplies={(numberId) =>
-                  router.push(`/owner/numbers/${numberId}/auto-replies`)
-                }
-                onOpenInbox={(number) => {
-                  const phone = (number.phoneNumber ?? "").replace(/\D/g, "");
-                  router.push(
-                    phone
-                      ? `/conversation-mobile/${phone}`
-                      : "/conversation-mobile",
-                  );
-                }}
-              />
-            </div>
+                ),
+              }}
+            />
             {isAddingNumber ? (
               <AddNumberModal
                 onClose={() => setIsAddingNumber(false)}

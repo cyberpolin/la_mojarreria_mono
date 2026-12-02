@@ -11,6 +11,10 @@ import {
   releaseInboundDelivery,
 } from "./services/inboundDelivery.js";
 import {
+  applyDashboardLayout,
+  layoutForWorkspace,
+} from "./services/dashboardLayout.js";
+import {
   createOpaqueToken,
   hashPassword,
   hashToken,
@@ -7281,6 +7285,52 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     const context = assertWorkspace(req);
     ok(res, publicUser(context.user));
   });
+
+  router.get("/dashboard-layout", (req, res) => {
+    const context = assertWorkspace(req);
+    const layout = layoutForWorkspace(
+      context.user.dashboardLayouts,
+      context.workspace.id,
+    );
+    ok(res, layout ?? { order: null, updatedAt: null });
+  });
+
+  router.put(
+    "/dashboard-layout",
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const updatedAt = readOptionalString(req.body?.updatedAt);
+      if (!updatedAt || Number.isNaN(Date.parse(updatedAt))) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "updatedAt invalido.",
+        });
+      }
+      const data = await store.update((database) => {
+        const user = database.users.find((item) => item.id === context.user.id);
+        if (!user) {
+          throw new ApiError({
+            status: 404,
+            code: "USER_NOT_FOUND",
+            message: "Usuario no encontrado.",
+          });
+        }
+        const result = applyDashboardLayout({
+          layouts: user.dashboardLayouts,
+          workspaceId: context.workspace.id,
+          order: req.body?.order,
+          updatedAt,
+        });
+        if (result.applied) {
+          user.dashboardLayouts = result.layouts;
+          user.updatedAt = now();
+        }
+        return result.layout;
+      });
+      ok(res, data);
+    }),
+  );
 
   router.patch(
     "/profile",

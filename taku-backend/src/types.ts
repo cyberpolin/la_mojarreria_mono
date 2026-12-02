@@ -70,6 +70,13 @@ export type User = {
   passwordHash: string;
   status: UserStatus;
   lastLoginAt: string | null;
+  dashboardLayouts?: Record<
+    string,
+    {
+      order: string[];
+      updatedAt: string;
+    }
+  >;
   createdAt: string;
   updatedAt: string;
 };
