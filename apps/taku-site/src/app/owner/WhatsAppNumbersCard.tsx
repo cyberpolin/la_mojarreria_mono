@@ -13,6 +13,8 @@ export type OwnerWhatsAppNumber = {
   timezone?: string;
   lastConnectedAt?: string | null;
   lastDisconnectedAt?: string | null;
+  // True when WhatsApp Service did not answer the live status check.
+  statusUnconfirmed?: boolean;
 };
 
 function hasText(value: string | null | undefined): value is string {
@@ -173,7 +175,8 @@ export function WhatsAppNumbersCard({
             const lastConnected = formatDateTime(number.lastConnectedAt);
             const lastDisconnected = formatDateTime(number.lastDisconnectedAt);
             const name = number.displayName.trim();
-            const connected = number.status === "connected";
+            const unconfirmed = Boolean(number.statusUnconfirmed);
+            const connected = number.status === "connected" && !unconfirmed;
             return (
               <div
                 key={number.id}
@@ -189,7 +192,9 @@ export function WhatsAppNumbersCard({
                 className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 p-4 hover:border-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
               >
                 <div className="flex items-start gap-3">
-                  <StatusIcon status={number.status} />
+                  <StatusIcon
+                    status={connected ? "connected" : number.status}
+                  />
                   <div className="min-w-0 flex-1">
                     {name ? (
                       <p className="text-base font-semibold text-slate-950">
@@ -215,8 +220,16 @@ export function WhatsAppNumbersCard({
                           : "border-slate-300 bg-white text-slate-700",
                       )}
                     >
-                      {numberStatusLabel(number.status)}
+                      {unconfirmed
+                        ? "Sin confirmar"
+                        : numberStatusLabel(number.status)}
                     </p>
+                    {unconfirmed ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        WhatsApp Service no respondio. Si no llegan mensajes,
+                        vuelve a conectar con el QR.
+                      </p>
+                    ) : null}
                   </div>
                   <div
                     className="relative"

@@ -4591,6 +4591,11 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           }
         });
       }
+      const uncheckedIds = new Set(
+        statusChecks
+          .filter((item) => !item.remoteStatus)
+          .map((item) => item.accountId),
+      );
       const database = await store.read();
       const rows = database.whatsappAccounts
         .filter((item) => item.workspaceId === context.workspace.id)
@@ -4605,7 +4610,12 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
                 .includes(search.toLowerCase())
             : true;
         })
-        .map((item) => whatsappAccountView(item, database));
+        .map((item) => ({
+          ...whatsappAccountView(item, database),
+          // WhatsApp Service did not answer, so status is the last one saved
+          // and may be stale (for example "connected" after the session died).
+          statusUnconfirmed: uncheckedIds.has(item.id),
+        }));
       const page = pageResponse(rows, req.query);
       paginated(res, page.items, { ...page.pagination, total: page.total });
     }),
