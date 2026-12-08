@@ -340,7 +340,11 @@ export function IaBots({ accountId }: { accountId: string }) {
               {editingId === bot.id ? (
                 <div className="mt-3 grid gap-4">
                   <Field label="Nombre">
-                    <Input value={editName} onChange={setEditName} />
+                    <Input
+                      placeholder="Ej. Ventas automaticas"
+                      value={editName}
+                      onChange={setEditName}
+                    />
                   </Field>
                   <Field label="Estado">
                     <Select value={editStatus} onChange={setEditStatus}>
