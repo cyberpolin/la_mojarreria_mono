@@ -1,0 +1,107 @@
+# Run local frontends against PRODUCTION backends.
+#
+# Overlay on docker-compose.yml: each backend service below is replaced by an
+# nginx proxy with the same service name and port that forwards to the prod
+# domain. Frontends keep calling http://localhost:<port> (browser) and
+# http://<service>:<port> (server side), so nothing has to be rebuilt.
+#
+#   pnpm prod-backends            # proxies + Docker frontends
+#   pnpm prod-backends:proxies    # proxies only, for frontends run with `pnpm dev`
+#
+# WARNING: every write goes to production data (real customers, WhatsApp
+# numbers, payments). Use real accounts carefully.
+#
+# Override any upstream from the root .env, e.g. PROD_WA_HOST=api.wa.lamojarreria.com
+
+# Compose's !reset/!override tags are not carried through YAML anchors, so they
+# are repeated on each service.
+x-prod-proxy: &prod-proxy
+  image: nginx:1.27-alpine
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *prod-proxy
+    build: !reset null
+    command: !reset []
+    env_file: !reset []
+    depends_on: !reset []
+    volumes: !override
+      - ./docker/prod-backends/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment: !override
+      LISTEN_PORT: 3000
+      UPSTREAM_HOST: ${PROD_API_HOST:-api.lamojarreria.com}
+      UPSTREAM_ORIGIN: ${PROD_API_ORIGIN:-https://app.lamojarreria.com}
+    ports: !override
+      - "127.0.0.1:3000:3000"
+
+  taku-backend:
+    <<: *prod-proxy
+    build: !reset null
+    command: !reset []
+    env_file: !reset []
+    depends_on: !reset []
+    volumes: !override
+      - ./docker/prod-backends/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment: !override
+      LISTEN_PORT: 4000
+      UPSTREAM_HOST: ${PROD_TAKU_BACKEND_HOST:-api.taku.lat}
+      UPSTREAM_ORIGIN: ${PROD_TAKU_BACKEND_ORIGIN:-https://taku.lat}
+    ports: !override
+      - "127.0.0.1:4000:4000"
+
+  wa-service:
+    <<: *prod-proxy
+    build: !reset null
+    command: !reset []
+    env_file: !reset []
+    depends_on: !reset []
+    volumes: !override
+      - ./docker/prod-backends/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment: !override
+      LISTEN_PORT: 3130
+      UPSTREAM_HOST: ${PROD_WA_HOST:-api.wa.taku.lat}
+      UPSTREAM_ORIGIN: ${PROD_WA_ORIGIN:-https://wa.taku.lat}
+    ports: !override
+      - "127.0.0.1:3130:3130"
+
+  bot-service:
+    <<: *prod-proxy
+    build: !reset null
+    command: !reset []
+    env_file: !reset []
+    depends_on: !reset []
+    volumes: !override
+      - ./docker/prod-backends/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment: !override
+      LISTEN_PORT: 3002
+      UPSTREAM_HOST: ${PROD_BOT_HOST:-api.bot.taku.lat}
+      UPSTREAM_ORIGIN: ${PROD_BOT_ORIGIN:-https://bot.taku.lat}
+    ports: !override
+      - "127.0.0.1:3002:3002"
+
+  taku-restaurant-api:
+    <<: *prod-proxy
+    build: !reset null
+    command: !reset []
+    env_file: !reset []
+    depends_on: !reset []
+    volumes: !override
+      - ./docker/prod-backends/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment: !override
+      LISTEN_PORT: 3160
+      UPSTREAM_HOST: ${PROD_RESTAURANT_API_HOST:-api.restaurant.taku.lat}
+      UPSTREAM_ORIGIN: ${PROD_RESTAURANT_API_ORIGIN:-https://restaurant.taku.lat}
+    ports: !override
+      - "127.0.0.1:3160:3160"
+
+  # Local-only backends with no prod counterpart to point at; kept out of this
+  # mode unless asked for with --profile local-backends.
+  postgres:
+    profiles: ["local-backends"]
+  fb-service:
+    profiles: ["local-backends"]
+  taku-api-service:
+    profiles: ["local-backends"]
+  taku-web:
+    profiles: ["local-backends"]

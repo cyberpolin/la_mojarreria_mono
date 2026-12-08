@@ -1,0 +1,315 @@
+# Local stack for every deployable app in the monorepo.
+#
+#   docker compose up --build                 # everything
+#   docker compose up --build taku-site       # one app + what it depends on
+#
+# Conventions (see docs/docker.md):
+# - Each container listens on the same port it is published on, so the browser
+#   uses http://localhost:<port> and containers use http://<service>:<port>.
+# - Secrets come from each app's own .env (optional). `environment:` below only
+#   overrides what must differ inside Docker (URLs, ports, data paths).
+# - NEXT_PUBLIC_* values are baked at build time; change them => rebuild.
+#   Values like ${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY} are read from the root .env.
+
+x-node-service: &node-service
+  restart: unless-stopped
+  init: true
+
+services:
+  # ---------------------------------------------------------------- data
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mojarreria
+      POSTGRES_PASSWORD: mojarreria
+      POSTGRES_DB: la_mojarreria
+    ports:
+      - "5433:5432" # 5433 so it does not clash with a Postgres already on the host
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mojarreria -d la_mojarreria"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------- MOJARRERIA
+  api:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: apps/api/.env
+        required: false
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://mojarreria:mojarreria@postgres:5432/la_mojarreria
+      ALLOWED_HOSTS: http://localhost:3001,http://localhost:3000
+      SEED_ON_START: ${API_SEED_ON_START:-false}
+    ports:
+      - "3000:3000"
+    volumes:
+      - api-wa-auth:/repo/apps/api/auth_info
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_ENV: ${NEXT_PUBLIC_ENV:-local}
+        NEXT_PUBLIC_WEB_URL: http://localhost:3001
+        NEXT_PUBLIC_KEYSTONE_GRAPHQL_URL: http://localhost:3000/api/graphql
+        NEXT_PUBLIC_MOJARRERIA_WA_API_BASE_URL: http://localhost:3130
+        NEXT_PUBLIC_MOJARRERIA_WA_API_KEY: ${NEXT_PUBLIC_MOJARRERIA_WA_API_KEY:-}
+        NEXT_PUBLIC_MOJARRERIA_WA_CLIENT_DOMAIN: localhost
+        NEXT_PUBLIC_PAPAS_GRATIS_URL: ${NEXT_PUBLIC_PAPAS_GRATIS_URL:-}
+    env_file:
+      - path: apps/web/.env
+        required: false
+    environment:
+      PORT: 3001
+      KEYSTONE_GRAPHQL_URL: http://api:3000/api/graphql
+      MOJARRERIA_WA_API_BASE_URL: http://wa-service:3130
+      MOJARRERIA_WA_CLIENT_DOMAIN: localhost
+      MOJARRERIA_BOT_API_BASE_URL: http://bot-service:3002
+    ports:
+      - "3001:3001"
+    depends_on:
+      - api
+      - wa-service
+      - bot-service
+
+  # ---------------------------------------------------------------- shared channel services
+  wa-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/wa-service/Dockerfile
+    env_file:
+      - path: apps/wa-service/.env
+        required: false
+    environment:
+      PORT: 3130
+      MAIN_BACKEND_URL: http://api:3000
+      BOT_SERVICE_BASE_URL: http://bot-service:3002
+      TAKU_API_BASE_URL: http://taku-api-service:3010
+      TAKU_WA_WEB_BASE_URL: http://localhost:3004
+      WHATSAPP_AUTH_DIR: ./auth
+      WHATSAPP_AUTH_ROOT: ./data/auth
+    ports:
+      - "3130:3130"
+    volumes:
+      - wa-service-data:/repo/apps/wa-service/data
+      - wa-service-auth:/repo/apps/wa-service/auth
+
+  bot-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/bot-service/Dockerfile
+    env_file:
+      - path: apps/bot-service/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3002
+    ports:
+      - "3002:3002"
+    volumes:
+      - bot-service-data:/repo/apps/bot-service/data
+
+  fb-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/fb-service/Dockerfile
+    env_file:
+      - path: apps/fb-service/.env
+        required: false
+    environment:
+      PORT: 3011
+      TAKU_BACKEND_URL: http://taku-backend:4000
+    ports:
+      - "3011:3011"
+    volumes:
+      - fb-service-data:/repo/apps/fb-service/data
+    depends_on:
+      - taku-backend
+
+  # ---------------------------------------------------------------- TAKU
+  taku-backend:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-backend/Dockerfile
+    env_file:
+      - path: apps/taku-backend/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4000
+      TAKU_BACKEND_DATA_FILE: ./data/taku-backend.json
+      TAKU_BACKEND_PUBLIC_BASE_URL: http://localhost:4000/api
+      TAKU_BACKEND_ALLOWED_ORIGINS: http://localhost:3006,http://localhost:3003,http://localhost:3004,http://localhost:3005
+      TAKU_WA_BASE_URL: http://wa-service:3130
+      BOT_SERVICE_BASE_URL: http://bot-service:3002
+    ports:
+      - "4000:4000"
+    volumes:
+      - taku-backend-data:/repo/apps/taku-backend/data
+    depends_on:
+      - wa-service
+      - bot-service
+
+  taku-site:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-site/Dockerfile
+      args:
+        NEXT_PUBLIC_TAKU_SITE_URL: http://localhost:3006
+        NEXT_PUBLIC_TAKU_BACKEND_API_BASE_URL: http://localhost:4000/api
+        NEXT_PUBLIC_TAKU_BACKEND_API_KEY: ${NEXT_PUBLIC_TAKU_BACKEND_API_KEY:-}
+        NEXT_PUBLIC_TAKU_WA_WEB_URL: http://localhost:3004
+        NEXT_PUBLIC_TAKU_BOT_WEB_URL: http://localhost:3005
+        NEXT_PUBLIC_TAKU_KIOSK_EMAIL: ${NEXT_PUBLIC_TAKU_KIOSK_EMAIL:-}
+        NEXT_PUBLIC_TAKU_KIOSK_PASSWORD: ${NEXT_PUBLIC_TAKU_KIOSK_PASSWORD:-}
+        NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: ${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY:-}
+    env_file:
+      # apps/taku-site/.env is not loaded: local settings live in .env.local.
+      - path: apps/taku-site/.env.local
+        required: false
+    environment:
+      PORT: 3006
+      TAKU_BACKEND_API_BASE_URL: http://taku-backend:4000/api
+    ports:
+      - "3006:3006"
+    depends_on:
+      - taku-backend
+
+  taku-api-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-api-service/Dockerfile
+    env_file:
+      - path: apps/taku-api-service/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      TAKU_API_PORT: 3010
+      TAKU_DATA_FILE: ./data/taku-api.json
+      TAKU_ALLOWED_ORIGINS: http://localhost:3003
+      WA_SERVICE_BASE_URL: http://wa-service:3130
+      TAKU_WEB_BASE_URL: http://localhost:3003
+    ports:
+      - "3010:3010"
+    volumes:
+      - taku-api-service-data:/repo/apps/taku-api-service/data
+
+  taku-web:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-web/Dockerfile
+      args:
+        NEXT_PUBLIC_TAKU_API_BASE_URL: http://localhost:3010
+        NEXT_PUBLIC_TAKU_API_KEY: ${NEXT_PUBLIC_TAKU_API_KEY:-}
+        NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: ${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY:-}
+    env_file:
+      - path: apps/taku-web/.env
+        required: false
+    environment:
+      PORT: 3003
+    ports:
+      - "3003:3003"
+    depends_on:
+      - taku-api-service
+
+  taku-wa-web:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-wa-web/Dockerfile
+      args:
+        NEXT_PUBLIC_TAKU_WA_API_BASE_URL: http://localhost:3130
+        NEXT_PUBLIC_TAKU_WA_HEALTH_URL: http://localhost:3130/health
+        NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: ${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY:-}
+    env_file:
+      - path: apps/taku-wa-web/.env
+        required: false
+    environment:
+      PORT: 3004
+    ports:
+      - "3004:3004"
+    depends_on:
+      - wa-service
+
+  taku-bot-web:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-bot-web/Dockerfile
+      args:
+        NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: ${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY:-}
+    env_file:
+      - path: apps/taku-bot-web/.env
+        required: false
+    environment:
+      PORT: 3005
+      TAKU_BOT_API_BASE_URL: http://bot-service:3002
+    ports:
+      - "3005:3005"
+    depends_on:
+      - bot-service
+
+  taku-restaurant-api:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-restaurant-api/Dockerfile
+    env_file:
+      - path: apps/taku-restaurant-api/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3160
+      TAKU_RESTAURANT_DATA_FILE: ./data/taku-restaurant.json
+      TAKU_RESTAURANT_PUBLIC_BASE_URL: http://localhost:3160/api
+      TAKU_RESTAURANT_ALLOWED_ORIGINS: http://localhost:3007
+    ports:
+      - "3160:3160"
+    volumes:
+      - taku-restaurant-api-data:/repo/apps/taku-restaurant-api/data
+
+  taku-restaurant-site:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: apps/taku-restaurant-site/Dockerfile
+      args:
+        NEXT_PUBLIC_TAKU_RESTAURANT_SITE_URL: http://localhost:3007
+        NEXT_PUBLIC_TAKU_RESTAURANT_API_BASE_URL: http://localhost:3160/api
+    environment:
+      PORT: 3007
+    ports:
+      - "3007:3007"
+    depends_on:
+      - taku-restaurant-api
+
+volumes:
+  postgres-data:
+  api-wa-auth:
+  wa-service-data:
+  wa-service-auth:
+  bot-service-data:
+  fb-service-data:
+  taku-backend-data:
+  taku-api-service-data:
+  taku-restaurant-api-data:

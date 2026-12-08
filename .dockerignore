@@ -1,0 +1,32 @@
+# Build context is the repo root for every app image (see apps/*/Dockerfile).
+.git
+.github
+.vercel
+.expo
+.pnpm-store
+**/node_modules
+**/.next
+**/dist
+**/.keystone
+**/*.tsbuildinfo
+**/.DS_Store
+*.log
+
+# Secrets and local runtime state never go into an image.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+apps/*/data
+apps/*/auth
+apps/api/auth_info
+apps/api/keystone.db
+
+# Mobile is not containerised; keep only its manifest so the pnpm workspace
+# still matches the lockfile.
+apps/mobile/*
+!apps/mobile/package.json
+
+docs
+worker
+requirements.txt

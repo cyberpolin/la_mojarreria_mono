@@ -1,0 +1,55 @@
+# Local stand-in for one production backend (see docker-compose.prod-backends.yml).
+# The nginx image runs envsubst on this file with LISTEN_PORT, UPSTREAM_HOST and
+# UPSTREAM_ORIGIN; nginx's own $variables are left untouched.
+#
+# Prod backends only accept their own site as Origin, so the proxy presents the
+# prod origin upstream and answers CORS itself for localhost pages only.
+
+map $http_origin $cors_origin {
+    ~^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$ $http_origin;
+    default "";
+}
+
+# Only rewrite Origin when the caller sent one (browser). Server-to-server calls
+# keep no Origin, as in prod.
+map $http_origin $upstream_origin {
+    "" "";
+    default ${UPSTREAM_ORIGIN};
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    "" "";
+}
+
+server {
+    listen ${LISTEN_PORT};
+
+    location / {
+        if ($request_method = OPTIONS) {
+            add_header Access-Control-Allow-Origin $cors_origin always;
+            add_header Access-Control-Allow-Credentials true always;
+            add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+            add_header Access-Control-Allow-Headers $http_access_control_request_headers always;
+            add_header Access-Control-Max-Age 600 always;
+            return 204;
+        }
+
+        proxy_pass https://${UPSTREAM_HOST};
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${UPSTREAM_HOST};
+        proxy_http_version 1.1;
+
+        proxy_set_header Host ${UPSTREAM_HOST};
+        proxy_set_header Origin $upstream_origin;
+        proxy_set_header Referer "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 1h;
+
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        add_header Access-Control-Allow-Origin $cors_origin always;
+        add_header Access-Control-Allow-Credentials true always;
+    }
+}
