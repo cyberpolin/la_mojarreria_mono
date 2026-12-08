@@ -27,7 +27,12 @@ import { activateDummyRegistry } from "../services/dummyRegistryApi.js";
 import { recordInboundContact } from "../services/inboundContactStore.js";
 import { recordDebugLog } from "../services/debugLogStore.js";
 import { recordReceivedMessageLog } from "../services/receivedMessageLogStore.js";
-import { resetSessionIssue } from "../services/sessionIssueStore.js";
+import {
+  getConnectionSessionIssue,
+  resetConnectionSessionIssue,
+  resetSessionIssue,
+  type ConnectionSessionIssue,
+} from "../services/sessionIssueStore.js";
 import {
   activateRegistry,
   getRegistryRecord,
@@ -398,6 +403,7 @@ export class WhatsAppClient {
     this.phoneByLid.clear();
     this.messageCache.clear();
     resetSessionIssue();
+    resetConnectionSessionIssue(this.connectionId);
     recordDebugLog({
       level: "warn",
       event: "whatsapp_auth_session_reset",
@@ -723,6 +729,7 @@ export class WhatsAppClient {
     phone: string | null;
     state: WaServiceState;
     lastChangedAt: string;
+    sessionIssue: ConnectionSessionIssue;
   } {
     return {
       active: this.desiredActive,
@@ -733,6 +740,7 @@ export class WhatsAppClient {
         phoneFromWhatsAppJid(this.socket?.user?.id ?? "") ?? this.pairedPhone,
       state: this.serviceState,
       lastChangedAt: this.lastChangedAt,
+      sessionIssue: getConnectionSessionIssue(this.connectionId),
     };
   }
 

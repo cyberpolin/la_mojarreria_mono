@@ -1,6 +1,7 @@
 import pino from "pino";
 import {
   isSessionIssueMessage,
+  recordConnectionSessionIssue,
   recordSessionIssue,
 } from "./services/sessionIssueStore.js";
 import {
@@ -46,6 +47,13 @@ export const logger = pino({
           reason: "baileys_logger",
           message,
         });
+        // Child loggers carry the connectionId, so the failure can be pinned
+        // to the WhatsApp number whose session produced it.
+        const connectionId = (this.bindings() as { connectionId?: unknown })
+          .connectionId;
+        if (typeof connectionId === "string") {
+          recordConnectionSessionIssue(connectionId, message);
+        }
       }
 
       method.apply(this, args);
