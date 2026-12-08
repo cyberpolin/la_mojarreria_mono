@@ -25,11 +25,14 @@ export function AddGroupModal({
   onClose,
   onAdded,
   role,
+  multiple = false,
 }: {
   accounts: InboxWhatsAppAccount[];
   onClose: () => void;
   onAdded: (conversation: InboxConversation) => void;
   role?: DriversGroupMode;
+  // Keep the modal open after each pick so several groups can be added.
+  multiple?: boolean;
 }) {
   const connected = useMemo(
     () => accounts.filter((account) => isAccountConnected(account.status)),
@@ -41,6 +44,7 @@ export function AddGroupModal({
   const [loading, setLoading] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [groupMode, setGroupMode] = useState<DriversGroupMode>(role ?? "prod");
 
   useEffect(() => {
@@ -76,7 +80,7 @@ export function AddGroupModal({
       .finally(() => {
         setLoading(false);
       });
-  }, [accountId]);
+  }, [accountId, reloadKey]);
 
   async function addGroup(group: WhatsAppGroupOption) {
     if (!accountId || group.pinned) return;
@@ -90,6 +94,15 @@ export function AddGroupModal({
         role: groupMode,
       });
       onAdded(conversation);
+      if (multiple) {
+        setGroups((current) =>
+          current.map((item) =>
+            item.id === group.id
+              ? { ...item, pinned: true, added: true }
+              : item,
+          ),
+        );
+      }
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -118,7 +131,9 @@ export function AddGroupModal({
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {groupMode === "prod"
-                ? "Elige el grupo de produccion. El de pruebas se queda aparte."
+                ? multiple
+                  ? "Elige uno o varios grupos de produccion. El de pruebas se queda aparte."
+                  : "Elige el grupo de produccion. El de pruebas se queda aparte."
                 : "Elige el grupo de pruebas. El de produccion no se toca."}
             </p>
           </div>
@@ -132,9 +147,34 @@ export function AddGroupModal({
           </button>
         </div>
         {connected.length === 0 ? (
-          <p className="text-sm text-slate-600">
-            No hay numeros conectados. Conecta un WhatsApp para ver grupos.
-          </p>
+          <div className="grid gap-2 text-sm text-slate-600">
+            <p>
+              No hay numeros conectados. Conecta un WhatsApp para ver grupos.
+            </p>
+            {accounts.length ? (
+              <>
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {accounts.map((account) => (
+                    <li
+                      key={account.id}
+                      className="flex items-center justify-between gap-3 px-4 py-2"
+                    >
+                      <span className="min-w-0 truncate font-semibold text-slate-950">
+                        {account.displayName} ·{" "}
+                        {account.phoneNumber ?? "Sin numero"}
+                      </span>
+                      <span className="shrink-0 text-slate-500">
+                        {accountStatusLabel(account.status)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  Reconectalo desde la tarjeta Numeros escaneando el codigo QR.
+                </p>
+              </>
+            ) : null}
+          </div>
         ) : (
           <>
             <label className="grid gap-2 text-sm font-medium text-slate-700">
@@ -153,12 +193,23 @@ export function AddGroupModal({
                 ))}
               </select>
             </label>
-            {error ? <p className="text-sm text-slate-700">{error}</p> : null}
+            {error ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-slate-700">{error}</p>
+                <Button
+                  variant="secondary"
+                  disabled={loading}
+                  onClick={() => setReloadKey((key) => key + 1)}
+                >
+                  Reintentar
+                </Button>
+              </div>
+            ) : null}
             <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-200">
               {loading ? (
                 <p className="p-4 text-sm text-slate-500">Cargando grupos...</p>
               ) : null}
-              {!loading && groups.length === 0 ? (
+              {!loading && !error && groups.length === 0 ? (
                 <p className="p-4 text-sm text-slate-500">
                   Este numero no tiene grupos visibles.
                 </p>

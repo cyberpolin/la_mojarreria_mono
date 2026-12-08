@@ -1,19 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddGroupModal } from "@/components/inbox/AddGroupModal";
 import {
   addGroupConversation,
   createConversation,
   fetchConversationByPhone,
+  fetchConversations,
   fetchDriversGroupTargets,
   fetchDriversPreferences,
   fetchWhatsAppAccounts,
   updateDriversGroupMode,
   updateDriversPhone,
+  updateDriversProdDestinations,
 } from "@/components/inbox/api";
+import { rememberDriverPhone } from "@/components/inbox/drivers";
 import { cx, isAccountConnected } from "@/components/inbox/helpers";
 import { CardDragHandle } from "./cardDrag";
+import { ProdDestinationsEditor } from "./ProdDestinationsEditor";
+import { destinationsSummary, isGroupDestination } from "./prodDestinations";
 import type { DriversGroupMode } from "@/components/inbox/helpers";
 import type {
   InboxConversation,
@@ -69,6 +74,13 @@ export function DriversGroupModeCard() {
     prod: "",
     test: "",
   });
+  const [prodDestinations, setProdDestinations] = useState<string[]>([]);
+  const destinationsRef = useRef<string[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [savingDestinations, setSavingDestinations] = useState(false);
+  const [destinationsError, setDestinationsError] = useState<string | null>(
+    null,
+  );
   const [savedPhones, setSavedPhones] = useState<
     Record<DriversGroupMode, string>
   >({
@@ -94,6 +106,8 @@ export function DriversGroupModeCard() {
         };
         setMode(preferences.mode);
         setTargets(nextTargets);
+        destinationsRef.current = preferences.prodDestinations;
+        setProdDestinations(preferences.prodDestinations);
         const phones = {
           prod: preferences.prodPhone || phoneOf(nextTargets.prod),
           test: preferences.testPhone || phoneOf(nextTargets.test),
@@ -117,6 +131,62 @@ export function DriversGroupModeCard() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchConversations({ filter: "all", search: "", accountId: "all" })
+      .then((rows) => {
+        if (cancelled) return;
+        const next: Record<string, string> = {};
+        for (const row of rows) {
+          const phone = row.contact?.phoneNumber?.trim();
+          const name = groupTitle(row) || row.contact?.name?.trim() || "";
+          if (phone && name) next[phone] = name;
+        }
+        setNames((current) => ({ ...next, ...current }));
+      })
+      .catch(() => {
+        // Names are cosmetic; the list still shows numbers and group ids.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function saveDestinations(next: string[]) {
+    setSavingDestinations(true);
+    setDestinationsError(null);
+    try {
+      const saved = await updateDriversProdDestinations(next);
+      destinationsRef.current = saved;
+      setProdDestinations(saved);
+      for (const item of saved) {
+        if (!isGroupDestination(item)) rememberDriverPhone(item);
+      }
+      return true;
+    } catch (caught) {
+      setDestinationsError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudieron guardar los destinos.",
+      );
+      return false;
+    } finally {
+      setSavingDestinations(false);
+    }
+  }
+
+  async function addGroupDestination(conversation: InboxConversation) {
+    const jid = conversation.contact?.phoneNumber?.trim() ?? "";
+    if (!isGroupDestination(jid)) {
+      setDestinationsError("Ese destino no es un grupo.");
+      return;
+    }
+    const name = groupTitle(conversation);
+    if (name) setNames((current) => ({ ...current, [jid]: name }));
+    if (destinationsRef.current.includes(jid)) return;
+    await saveDestinations([...destinationsRef.current, jid]);
+  }
 
   async function save(next: DriversGroupMode) {
     if (next === mode || saving) return;
@@ -203,7 +273,6 @@ export function DriversGroupModeCard() {
     }
   }
 
-  const prodTitle = groupTitle(targets.prod);
   const phoneLabel = "Numero de pruebas";
   const phoneUnchanged = drafts.test.trim() === savedPhones.test;
 
@@ -224,24 +293,6 @@ export function DriversGroupModeCard() {
     } finally {
       setOpeningPicker(false);
     }
-  }
-
-  async function selectProdGroup(conversation: InboxConversation) {
-    const jid = conversation.contact?.phoneNumber?.trim() ?? "";
-    if (!jid.toLowerCase().endsWith("@g.us")) {
-      throw new Error("Ese destino no es un grupo.");
-    }
-    setTargets((current) => ({ ...current, prod: conversation }));
-    setPickerOpen(false);
-    const saved = await updateDriversPhone("prod", jid);
-    const stored = saved.preferences.driversProdPhone?.trim();
-    if (!stored) {
-      throw new Error(
-        "El servidor no guardo el grupo. Actualiza el backend y vuelve a intentar.",
-      );
-    }
-    setDrafts((current) => ({ ...current, prod: stored }));
-    setSavedPhones((current) => ({ ...current, prod: stored }));
   }
 
   return (
@@ -265,70 +316,67 @@ export function DriversGroupModeCard() {
         <div className="mt-5 grid gap-2">
           {OPTIONS.map((option) => {
             const active = mode === option.value;
+            const editable = option.value === "prod";
             return (
-              <button
-                key={option.value}
-                type="button"
-                disabled={Boolean(saving)}
-                onClick={() => void save(option.value)}
-                className={cx(
-                  "min-h-11 rounded-lg border px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50",
-                  active
-                    ? "border-slate-950 bg-slate-950 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-950",
-                )}
-              >
-                <span className="block text-sm font-semibold">
-                  {saving === option.value ? "Guardando..." : option.label}
-                </span>
-                <span
+              <div key={option.value} className="relative">
+                <button
+                  type="button"
+                  disabled={Boolean(saving)}
+                  onClick={() => void save(option.value)}
                   className={cx(
-                    "mt-1 block text-xs",
-                    active ? "text-slate-300" : "text-slate-500",
+                    "min-h-11 w-full rounded-lg border px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50",
+                    editable && "pr-20",
+                    active
+                      ? "border-slate-950 bg-slate-950 text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-950",
                   )}
                 >
-                  {option.value === "prod" && prodTitle
-                    ? prodTitle
-                    : option.hint}
-                </span>
-              </button>
+                  <span className="block text-sm font-semibold">
+                    {saving === option.value ? "Guardando..." : option.label}
+                  </span>
+                  <span
+                    className={cx(
+                      "mt-1 block text-xs",
+                      active ? "text-slate-300" : "text-slate-500",
+                    )}
+                  >
+                    {option.value === "prod" && prodDestinations.length
+                      ? destinationsSummary(prodDestinations, names)
+                      : option.hint}
+                  </span>
+                </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    disabled={openingPicker}
+                    onClick={() => void openProdPicker()}
+                    aria-label="Editar destinos de produccion"
+                    className={cx(
+                      "absolute right-2 top-1/2 inline-flex min-h-11 -translate-y-1/2 items-center rounded-md px-3 text-sm font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50",
+                      active
+                        ? "text-white hover:text-slate-300 focus-visible:outline-white"
+                        : "text-slate-700 hover:text-slate-950 focus-visible:outline-slate-950",
+                    )}
+                  >
+                    {openingPicker ? "Cargando..." : "Editar"}
+                  </button>
+                ) : null}
+              </div>
             );
           })}
         </div>
       )}
       {error ? <p className="mt-3 text-sm text-slate-700">{error}</p> : null}
       {!isLoading && mode === "prod" ? (
-        <div className="mt-6 grid gap-3 border-t border-slate-200 pt-5">
-          <p className="text-sm font-medium text-slate-700">
-            Grupo de produccion
-          </p>
-          <p className="text-base font-semibold text-slate-950">
-            {prodTitle || "Sin grupo"}
-          </p>
-          <p className="text-xs text-slate-500">
-            {prodTitle
-              ? "Los pedidos de produccion se envian a este grupo."
-              : "Elige el grupo que recibira los pedidos."}
-          </p>
-          {phoneError ? (
-            <p className="text-sm text-slate-700">{phoneError}</p>
-          ) : null}
-          <Button
-            disabled={openingPicker}
-            onClick={() => void openProdPicker()}
-          >
-            <span className="inline-flex items-center gap-2">
-              {openingPicker ? (
-                <span
-                  className="size-4 shrink-0 animate-spin rounded-full border-2 border-slate-400 border-t-white motion-reduce:animate-none"
-                  role="status"
-                  aria-label="Cargando"
-                />
-              ) : null}
-              {prodTitle ? "Cambiar grupo" : "Elegir grupo"}
-            </span>
-          </Button>
-        </div>
+        <ProdDestinationsEditor
+          destinations={prodDestinations}
+          names={names}
+          saving={savingDestinations}
+          openingPicker={openingPicker}
+          error={destinationsError ?? phoneError}
+          onSave={saveDestinations}
+          onAddGroups={() => void openProdPicker()}
+        />
       ) : null}
       {!isLoading && mode === "test" ? (
         <form
@@ -384,16 +432,9 @@ export function DriversGroupModeCard() {
         <AddGroupModal
           accounts={accounts}
           role="prod"
+          multiple
           onClose={() => setPickerOpen(false)}
-          onAdded={(conversation) => {
-            void selectProdGroup(conversation).catch((caught: unknown) => {
-              setPhoneError(
-                caught instanceof Error
-                  ? caught.message
-                  : "No se pudo guardar el grupo.",
-              );
-            });
-          }}
+          onAdded={(conversation) => void addGroupDestination(conversation)}
         />
       ) : null}
     </article>

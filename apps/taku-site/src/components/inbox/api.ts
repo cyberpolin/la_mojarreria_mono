@@ -36,6 +36,7 @@ export async function fetchConversations(params: {
 type DriversPreferences = {
   driversGroupMode?: string;
   driversProdPhone?: string | null;
+  driversProdDestinations?: string[] | null;
   driversTestPhone?: string | null;
   driversOrderMessage?: string | null;
   driversCustomerMessage?: string | null;
@@ -48,11 +49,39 @@ const DEFAULT_ALERT_PHONES = ["9931175435"];
 
 const DEFAULT_DRIVERS_ORDER_MESSAGE = "Pedido por favor";
 
+// Backends deployed before multi-destination support only send driversProdPhone.
+function prodDestinationsOf(preferences: DriversPreferences | null) {
+  if (Array.isArray(preferences?.driversProdDestinations)) {
+    return preferences.driversProdDestinations
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  const single = preferences?.driversProdPhone?.trim();
+  return single ? [single] : [];
+}
+
+export async function updateDriversProdDestinations(destinations: string[]) {
+  const saved = await takuApi<{
+    message: string;
+    preferences: DriversPreferences;
+  }>("/preferences", {
+    method: "PATCH",
+    body: JSON.stringify({ driversProdDestinations: destinations }),
+  });
+  if (!Array.isArray(saved.preferences.driversProdDestinations)) {
+    throw new Error(
+      "El servidor no guardo los destinos. Actualiza el backend y vuelve a intentar.",
+    );
+  }
+  return prodDestinationsOf(saved.preferences);
+}
+
 export async function fetchDriversPreferences() {
   const preferences = await takuApi<DriversPreferences | null>("/preferences");
   return {
     mode: normalizeDriversGroupMode(preferences?.driversGroupMode),
     prodPhone: preferences?.driversProdPhone?.trim() ?? "",
+    prodDestinations: prodDestinationsOf(preferences),
     testPhone: preferences?.driversTestPhone?.trim() ?? "",
     orderMessage:
       preferences?.driversOrderMessage?.trim() || DEFAULT_DRIVERS_ORDER_MESSAGE,
@@ -202,6 +231,32 @@ export async function fetchPinnedGroupConversation(accountId?: string) {
       (item) => item.pinned && (item.isGroup || item.contact?.kind === "group"),
     ),
   );
+}
+
+// Every conversation that should receive a new order. In production that is
+// each configured group and driver; in test mode, the single test destination.
+export async function fetchOrderDestinationConversations(accountId?: string) {
+  const preferences = await fetchDriversPreferences();
+  if (preferences.mode !== "prod" || preferences.prodDestinations.length < 2) {
+    const single = await fetchPinnedGroupConversation(accountId);
+    return single ? [single] : [];
+  }
+  const conversations: InboxConversation[] = [];
+  for (const destination of preferences.prodDestinations) {
+    const isGroup = destination.toLowerCase().endsWith("@g.us");
+    const existing = await fetchConversationByPhone(destination, accountId);
+    if (existing) {
+      conversations.push(existing);
+    } else if (!isGroup && accountId && accountId !== "all") {
+      conversations.push(
+        await createConversation({
+          phoneNumber: destination,
+          whatsappAccountId: accountId,
+        }),
+      );
+    }
+  }
+  return conversations;
 }
 
 export async function fetchConversation(conversationId: string) {

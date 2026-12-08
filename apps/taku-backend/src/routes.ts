@@ -7,6 +7,11 @@ import {
   directPhonesMatch,
 } from "./services/contactPhones.js";
 import {
+  driversProdDestinationsOf,
+  MAX_DRIVERS_DESTINATIONS,
+  parseDriversDestinations,
+} from "./services/driversDestinations.js";
+import {
   claimInboundDelivery,
   releaseInboundDelivery,
 } from "./services/inboundDelivery.js";
@@ -1041,6 +1046,18 @@ function readDriversDestinationPhone(value: unknown): string | null {
   return phone;
 }
 
+function readDriversDestinations(value: unknown): string[] {
+  const parsed = parseDriversDestinations(value);
+  if (parsed.ok) return parsed.destinations;
+  const message =
+    parsed.error.kind === "too_many"
+      ? `Puedes tener hasta ${MAX_DRIVERS_DESTINATIONS} destinos.`
+      : parsed.error.kind === "invalid"
+        ? `"${parsed.error.value}" no es un telefono ni un grupo valido.`
+        : "Los destinos deben ser una lista.";
+  throw new ApiError({ status: 400, code: "VALIDATION_ERROR", message });
+}
+
 function isActiveDriversTestPhone(
   database: Database,
   workspaceId: string,
@@ -1074,10 +1091,25 @@ function pinExclusiveGroup(
 ) {
   conversation.pinned = true;
   conversation.updatedAt = now();
+  // Every production destination group stays pinned; only the rest are cleared.
+  const keepPinned =
+    kind === "prod"
+      ? new Set(
+          driversProdDestinationsOf(
+            database.preferences.find(
+              (item) => item.workspaceId === workspaceId,
+            ),
+          ),
+        )
+      : new Set<string>();
   for (const item of database.conversations) {
     if (item.workspaceId !== workspaceId || item.id === conversation.id) {
       continue;
     }
+    const itemPhone = database.contacts.find(
+      (contact) => contact.id === item.contactId,
+    )?.phoneNumber;
+    if (itemPhone && keepPinned.has(itemPhone)) continue;
     if (
       isGroupConversation(database, item) &&
       item.pinned &&
@@ -7727,6 +7759,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           ? {
               ...preferences,
               driversGroupMode: driversGroupModeOf(preferences),
+              driversProdDestinations: driversProdDestinationsOf(preferences),
               driversOrderMessage: driversOrderMessageOf(preferences),
               driversCustomerMessage: driversCustomerMessageOf(preferences),
               driversDriverMessage: driversDriverMessageOf(preferences),
@@ -7788,10 +7821,21 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
             req.body.agentsCanReassignConversations;
         if (isDriversGroupMode(req.body?.driversGroupMode))
           preferences.driversGroupMode = req.body.driversGroupMode;
-        if ("driversProdPhone" in req.body)
+        if ("driversProdDestinations" in req.body) {
+          const destinations = readDriversDestinations(
+            req.body.driversProdDestinations,
+          );
+          preferences.driversProdDestinations = destinations;
+          preferences.driversProdPhone = destinations[0] ?? null;
+        } else if ("driversProdPhone" in req.body) {
+          // Older clients still send a single destination.
           preferences.driversProdPhone = readDriversDestinationPhone(
             req.body.driversProdPhone,
           );
+          preferences.driversProdDestinations = preferences.driversProdPhone
+            ? [preferences.driversProdPhone]
+            : [];
+        }
         if ("driversTestPhone" in req.body)
           preferences.driversTestPhone = readDriversDestinationPhone(
             req.body.driversTestPhone,
@@ -7823,6 +7867,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         return {
           ...preferences,
           driversGroupMode: driversGroupModeOf(preferences),
+          driversProdDestinations: driversProdDestinationsOf(preferences),
           driversOrderMessage: driversOrderMessageOf(preferences),
           driversCustomerMessage: driversCustomerMessageOf(preferences),
           driversDriverMessage: driversDriverMessageOf(preferences),

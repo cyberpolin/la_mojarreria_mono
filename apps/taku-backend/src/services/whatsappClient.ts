@@ -45,10 +45,13 @@ async function request(
           : "network_error",
       message: error instanceof Error ? error.message : String(error),
     });
+    const timedOut = error instanceof Error && error.name === "AbortError";
     throw new ApiError({
       status: 502,
       code: "WHATSAPP_SERVICE_ERROR",
-      message: "Error al comunicarse con WhatsApp Service.",
+      message: timedOut
+        ? "WhatsApp Service no respondio a tiempo. Intenta de nuevo en un momento."
+        : "No se pudo conectar con WhatsApp Service.",
       details: {
         cause:
           error instanceof Error && error.name === "AbortError"
@@ -68,10 +71,16 @@ async function request(
       status: response.status,
       payload,
     });
+    const reason =
+      payload && typeof payload === "object" && "error" in payload
+        ? String((payload as { error?: unknown }).error ?? "").trim()
+        : "";
     throw new ApiError({
       status: 502,
       code: "WHATSAPP_SERVICE_ERROR",
-      message: "Error al comunicarse con WhatsApp Service.",
+      message: reason
+        ? `WhatsApp Service respondio con un error: ${reason}`
+        : "Error al comunicarse con WhatsApp Service.",
       details: { status: response.status, payload },
     });
   }

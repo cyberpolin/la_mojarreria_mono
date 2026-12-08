@@ -279,6 +279,9 @@ export type Preferences = {
   agentsCanReassignConversations: boolean;
   driversGroupMode?: DriversGroupMode;
   driversProdPhone?: string | null;
+  // Groups (@g.us) and driver phones that receive production orders.
+  // driversProdPhone mirrors the first item for older clients.
+  driversProdDestinations?: string[] | null;
   driversTestPhone?: string | null;
   driversOrderMessage?: string | null;
   driversCustomerMessage?: string | null;

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import {
   fetchCustomerLocations,
   fetchDriversPreferences,
-  fetchPinnedGroupConversation,
+  fetchOrderDestinationConversations,
   fetchWhatsAppAccounts,
   resolveGoogleMapsLink,
   saveCustomerLocation,
@@ -28,6 +28,7 @@ import {
   raiseOrderTotals,
 } from "./raiseOrder";
 import { savePendingOrder } from "./pendingOrders";
+import type { InboxConversation } from "./types";
 import type { DriversGroupMode } from "./helpers";
 import type { InboxMessage, InboxWhatsAppAccount } from "./types";
 
@@ -188,6 +189,38 @@ export function RaiseOrderModal({
     setStep("done");
   }
 
+  // Sends to every destination even if one fails, then reports the ones that
+  // did not get the order.
+  async function sendToAllDestinations(destinations: InboxConversation[]) {
+    const results = await Promise.allSettled(
+      destinations.map((item) =>
+        sendConversationMessage(item.id, driversMessage),
+      ),
+    );
+    const failed = destinations.filter(
+      (_, index) => results[index]?.status === "rejected",
+    );
+    if (failed.length === destinations.length) {
+      const first = results.find((item) => item.status === "rejected");
+      throw first?.status === "rejected" && first.reason instanceof Error
+        ? first.reason
+        : new Error("No se pudo avisar a los repartidores.");
+    }
+    setStep("done");
+    setError(
+      failed.length
+        ? `No se pudo avisar a: ${failed
+            .map(
+              (item) =>
+                item.contact?.name?.trim() ||
+                item.contact?.phoneNumber ||
+                "un destino",
+            )
+            .join(", ")}.`
+        : null,
+    );
+  }
+
   async function saveNamedLocation() {
     const name = locationName.trim();
     if (!name || !chosen || savingLocation) return;
@@ -250,13 +283,15 @@ export function RaiseOrderModal({
       whatsappAccountId: account?.id,
     });
     try {
-      const group = await fetchPinnedGroupConversation(account?.id);
-      if (!group) {
+      const destinations = await fetchOrderDestinationConversations(
+        account?.id,
+      );
+      if (!destinations.length) {
         setStep("missing-group");
         setGroupPickerOpen(true);
         return;
       }
-      await sendToDriversGroup(group.id);
+      await sendToAllDestinations(destinations);
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -673,10 +708,13 @@ export function RaiseOrderModal({
               ? "Pago transferencia"
               : "Pago efectivo"}
             .{" "}
-            {`Se envio "${driversMessage}" al grupo de ${
-              groupMode === "prod" ? "produccion" : "pruebas"
+            {`Se envio "${driversMessage}" ${
+              groupMode === "prod"
+                ? "a los destinos de produccion"
+                : "al destino de pruebas"
             }.`}
           </p>
+          {error ? <p className="text-sm text-slate-700">{error}</p> : null}
           <button
             type="button"
             onClick={onClose}
