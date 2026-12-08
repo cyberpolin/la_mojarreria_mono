@@ -163,14 +163,23 @@ export function AddGroupModal({
                         {account.displayName} ·{" "}
                         {account.phoneNumber ?? "Sin numero"}
                       </span>
-                      <span className="shrink-0 text-slate-500">
-                        {accountStatusLabel(account.status)}
+                      <span className="flex shrink-0 items-center gap-3">
+                        <span className="text-slate-500">
+                          {accountStatusLabel(account.status)}
+                        </span>
+                        <a
+                          href={`/owner/numbers/${account.id}#conectar`}
+                          className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-slate-950 underline underline-offset-4 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+                        >
+                          Ver QR
+                        </a>
                       </span>
                     </li>
                   ))}
                 </ul>
                 <p>
-                  Reconectalo desde la tarjeta Numeros escaneando el codigo QR.
+                  Abre el QR y escanealo desde WhatsApp en el telefono de ese
+                  numero (Dispositivos vinculados).
                 </p>
               </>
             ) : null}

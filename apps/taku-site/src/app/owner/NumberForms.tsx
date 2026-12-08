@@ -39,6 +39,15 @@ export function NumberForms({
   const [editTimezone, setEditTimezone] = useState(account.timezone);
   const [savingSelected, setSavingSelected] = useState(false);
   const [requestingQr, setRequestingQr] = useState(false);
+
+  // Links like /owner/numbers/<id>#conectar arrive before this form renders,
+  // so the browser cannot scroll to the QR on its own.
+  useEffect(() => {
+    if (window.location.hash !== "#conectar") return;
+    document
+      .getElementById("conectar")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
   const [message, setMessage] = useState<string | null>(null);
   const selectedIsConnected = account.status === "connected";
   const qrImage =
@@ -174,7 +183,10 @@ export function NumberForms({
       ) : null}
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <section
+          id="conectar"
+          className="scroll-mt-6 rounded-lg border border-slate-200 bg-white p-5"
+        >
           <h2 className="font-semibold text-slate-950">
             Conectar numero por QR
           </h2>

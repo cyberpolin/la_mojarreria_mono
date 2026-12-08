@@ -83,6 +83,9 @@ export default function OwnerDashboardV2Page() {
                       setDeleting(number);
                     }}
                     onAddNumber={() => setIsAddingNumber(true)}
+                    onConnect={(numberId) =>
+                      router.push(`/owner/numbers/${numberId}#conectar`)
+                    }
                     onEditAutoReplies={(numberId) =>
                       router.push(`/owner/numbers/${numberId}/auto-replies`)
                     }

@@ -39,20 +39,23 @@ function formatDateTime(value: string | null | undefined) {
   };
 }
 
+export function numberStatusLabel(status: string) {
+  return status === "connected"
+    ? "Conectado"
+    : status === "disconnected"
+      ? "Desconectado"
+      : status === "qr_required"
+        ? "QR requerido"
+        : status === "connecting"
+          ? "Conectando"
+          : status === "failed"
+            ? "Fallido"
+            : status;
+}
+
 function StatusIcon({ status }: { status: string }) {
   const connected = status === "connected";
-  const label =
-    status === "connected"
-      ? "Conectado"
-      : status === "disconnected"
-        ? "Desconectado"
-        : status === "qr_required"
-          ? "QR requerido"
-          : status === "connecting"
-            ? "Conectando"
-            : status === "failed"
-              ? "Fallido"
-              : status;
+  const label = numberStatusLabel(status);
 
   return (
     <span
@@ -100,6 +103,7 @@ export function WhatsAppNumbersCard({
   onOpenInbox,
   onAddNumber,
   onEditAutoReplies,
+  onConnect,
 }: {
   numbers: OwnerWhatsAppNumber[];
   isLoading?: boolean;
@@ -108,6 +112,8 @@ export function WhatsAppNumbersCard({
   onOpenInbox: (number: OwnerWhatsAppNumber) => void;
   onAddNumber: () => void;
   onEditAutoReplies: (numberId: string) => void;
+  // Opens the number's QR so a disconnected WhatsApp can be linked again.
+  onConnect: (numberId: string) => void;
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -167,6 +173,7 @@ export function WhatsAppNumbersCard({
             const lastConnected = formatDateTime(number.lastConnectedAt);
             const lastDisconnected = formatDateTime(number.lastDisconnectedAt);
             const name = number.displayName.trim();
+            const connected = number.status === "connected";
             return (
               <div
                 key={number.id}
@@ -200,6 +207,16 @@ export function WhatsAppNumbersCard({
                         {phone}
                       </p>
                     ) : null}
+                    <p
+                      className={cx(
+                        "mt-2 inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold",
+                        connected
+                          ? "border-slate-950 bg-slate-950 text-white"
+                          : "border-slate-300 bg-white text-slate-700",
+                      )}
+                    >
+                      {numberStatusLabel(number.status)}
+                    </p>
                   </div>
                   <div
                     className="relative"
@@ -283,8 +300,16 @@ export function WhatsAppNumbersCard({
                   onClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}
                 >
+                  {!connected ? (
+                    <Button onClick={() => onConnect(number.id)}>
+                      Conectar con QR
+                    </Button>
+                  ) : null}
                   {phone ? (
-                    <Button onClick={() => onOpenInbox(number)}>
+                    <Button
+                      variant={connected ? "primary" : "secondary"}
+                      onClick={() => onOpenInbox(number)}
+                    >
                       Abrir chat
                     </Button>
                   ) : null}
