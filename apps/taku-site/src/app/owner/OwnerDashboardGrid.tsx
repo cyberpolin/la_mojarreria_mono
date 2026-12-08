@@ -17,6 +17,8 @@ import {
   readDashboardLayout,
   reorderCards,
   saveDashboardLayout,
+  slotIndex,
+  splitIntoColumns,
   writeDashboardLayout,
   type DashboardCardId,
   type DashboardLayout,
@@ -44,6 +46,28 @@ function GripIcon() {
       <circle cx="13" cy="15" r="1.2" fill="currentColor" />
     </svg>
   );
+}
+
+// Same breakpoints as Tailwind md / xl.
+function useColumnCount(enabled: boolean) {
+  const [columns, setColumns] = useState(1);
+  useEffect(() => {
+    if (!enabled) {
+      setColumns(1);
+      return;
+    }
+    const wide = window.matchMedia("(min-width: 1280px)");
+    const medium = window.matchMedia("(min-width: 768px)");
+    const update = () => setColumns(wide.matches ? 3 : medium.matches ? 2 : 1);
+    update();
+    wide.addEventListener("change", update);
+    medium.addEventListener("change", update);
+    return () => {
+      wide.removeEventListener("change", update);
+      medium.removeEventListener("change", update);
+    };
+  }, [enabled]);
+  return columns;
 }
 
 function defaultLayout(): DashboardLayout {
@@ -83,6 +107,10 @@ export function OwnerDashboardGrid({
   const visibleRef = useRef(visibleIds);
   visibleRef.current = visibleIds;
   const shown = order.filter((id) => visibleIds.includes(id));
+  const columnCount = useColumnCount(hasNumbers);
+  const columnCountRef = useRef(columnCount);
+  columnCountRef.current = columnCount;
+  const columns = splitIntoColumns(shown, columnCount);
 
   function remember(next: DashboardCardId[]) {
     orderRef.current = next;
@@ -154,30 +182,41 @@ export function OwnerDashboardGrid({
     remember(next);
   }
 
+  // Snaps to the slot under the pointer: the column by x, then the row inside
+  // that column by y. The dragged card's placeholder counts as a slot, so
+  // holding the pointer still over it keeps the card where it is.
   function indexAt(x: number, y: number) {
-    const nodes = [
-      ...document.querySelectorAll<HTMLElement>(
-        "[data-card-id]:not([data-dragging])",
-      ),
+    const columnNodes = [
+      ...document.querySelectorAll<HTMLElement>("[data-dashboard-column]"),
     ];
-    let index = nodes.length;
-    for (let i = 0; i < nodes.length; i += 1) {
-      const rect = nodes[i]?.getBoundingClientRect();
-      if (!rect) continue;
-      const inRow = y >= rect.top && y <= rect.bottom;
-      if (inRow) {
-        if (x < rect.left + rect.width / 2) {
-          index = i;
-          break;
-        }
-        continue;
-      }
-      if (y < rect.top) {
-        index = i;
+    if (!columnNodes.length) return 0;
+    let column = columnNodes.length - 1;
+    for (let i = 0; i < columnNodes.length; i += 1) {
+      const rect = columnNodes[i]?.getBoundingClientRect();
+      if (rect && x < rect.right) {
+        column = i;
         break;
       }
     }
-    return index;
+    const cards = [
+      ...(columnNodes[column]?.querySelectorAll<HTMLElement>(
+        ":scope > [data-card-id]",
+      ) ?? []),
+    ];
+    let row = cards.length;
+    for (let i = 0; i < cards.length; i += 1) {
+      const rect = cards[i]?.getBoundingClientRect();
+      if (rect && y <= rect.bottom) {
+        row = i;
+        break;
+      }
+    }
+    return slotIndex(
+      column,
+      row,
+      columnNodes.length,
+      visibleRef.current.length,
+    );
   }
 
   function onPointerDown(
@@ -242,78 +281,94 @@ export function OwnerDashboardGrid({
   return (
     <>
       <div
-        className={
-          hasNumbers ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "grid gap-4"
-        }
+        className="grid items-start gap-4"
+        style={{
+          gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
+        }}
       >
-        {shown.map((id) => {
-          const draggingThis = draggingId === id;
-          return (
-            <div
-              key={id}
-              data-card-id={id}
-              data-dragging={draggingThis ? "" : undefined}
-              className="min-w-0"
-            >
-              {draggingThis && ghost ? (
+        {columns.map((columnIds, columnIndex) => (
+          <div
+            key={columnIndex}
+            data-dashboard-column={columnIndex}
+            className="flex min-w-0 flex-col gap-4"
+          >
+            {columnIds.map((id) => {
+              const draggingThis = draggingId === id;
+              return (
                 <div
-                  aria-hidden
-                  className="flex items-center justify-center rounded-xl border border-dashed border-slate-400 bg-slate-50 text-sm font-semibold text-slate-600"
-                  style={{ height: ghost.height }}
+                  key={id}
+                  data-card-id={id}
+                  data-dragging={draggingThis ? "" : undefined}
+                  className="min-w-0"
                 >
-                  Soltar aqui
-                </div>
-              ) : null}
-              <div
-                className={cx(draggingThis && ghost && "fixed z-50 shadow-sm")}
-                style={
-                  draggingThis && ghost
-                    ? {
-                        left: ghost.x - ghost.offsetX,
-                        top: ghost.y - ghost.offsetY,
-                        width: ghost.width,
-                      }
-                    : undefined
-                }
-              >
-                <CardDragProvider
-                  handle={
-                    <button
-                      type="button"
-                      aria-label={`Mover ${CARD_LABELS[id]}`}
-                      onPointerDown={(event) => onPointerDown(event, id)}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={() => finishDrag()}
-                      onPointerCancel={() => finishDrag(true)}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key !== "ArrowUp" &&
-                          event.key !== "ArrowDown" &&
-                          event.key !== "ArrowLeft" &&
-                          event.key !== "ArrowRight"
-                        ) {
-                          return;
-                        }
-                        event.preventDefault();
-                        moveByKey(
-                          id,
-                          event.key === "ArrowUp" || event.key === "ArrowLeft"
-                            ? -1
-                            : 1,
-                        );
-                      }}
-                      className="inline-flex size-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 active:cursor-grabbing"
+                  {draggingThis && ghost ? (
+                    <div
+                      aria-hidden
+                      className="flex items-center justify-center rounded-xl border border-dashed border-slate-400 bg-slate-50 text-sm font-semibold text-slate-600"
+                      style={{ height: ghost.height }}
                     >
-                      <GripIcon />
-                    </button>
-                  }
-                >
-                  {cards[id]}
-                </CardDragProvider>
-              </div>
-            </div>
-          );
-        })}
+                      Soltar aqui
+                    </div>
+                  ) : null}
+                  <div
+                    className={cx(
+                      draggingThis && ghost && "fixed z-50 shadow-sm",
+                    )}
+                    style={
+                      draggingThis && ghost
+                        ? {
+                            left: ghost.x - ghost.offsetX,
+                            top: ghost.y - ghost.offsetY,
+                            width: ghost.width,
+                          }
+                        : undefined
+                    }
+                  >
+                    <CardDragProvider
+                      handle={
+                        <button
+                          type="button"
+                          aria-label={`Mover ${CARD_LABELS[id]}`}
+                          onPointerDown={(event) => onPointerDown(event, id)}
+                          onPointerMove={onPointerMove}
+                          onPointerUp={() => finishDrag()}
+                          onPointerCancel={() => finishDrag(true)}
+                          onKeyDown={(event) => {
+                            if (
+                              event.key !== "ArrowUp" &&
+                              event.key !== "ArrowDown" &&
+                              event.key !== "ArrowLeft" &&
+                              event.key !== "ArrowRight"
+                            ) {
+                              return;
+                            }
+                            event.preventDefault();
+                            const rowStep = columnCountRef.current;
+                            moveByKey(
+                              id,
+                              event.key === "ArrowUp"
+                                ? -rowStep
+                                : event.key === "ArrowDown"
+                                  ? rowStep
+                                  : event.key === "ArrowLeft"
+                                    ? -1
+                                    : 1,
+                            );
+                          }}
+                          className="inline-flex size-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 active:cursor-grabbing"
+                        >
+                          <GripIcon />
+                        </button>
+                      }
+                    >
+                      {cards[id]}
+                    </CardDragProvider>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
       {saveError ? <p className="text-sm text-slate-700">{saveError}</p> : null}
     </>

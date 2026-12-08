@@ -92,6 +92,30 @@ export function reorderCards(
   );
 }
 
+// Cards fill columns left to right, so card i sits in column i % columns and
+// row floor(i / columns). Each column then stacks its cards with no gaps, and
+// the saved layout stays a plain order.
+export function splitIntoColumns<T>(ids: readonly T[], columns: number): T[][] {
+  const count = Math.max(1, Math.floor(columns));
+  const result: T[][] = Array.from({ length: count }, () => []);
+  ids.forEach((id, index) => {
+    result[index % count]?.push(id);
+  });
+  return result;
+}
+
+export function slotIndex(
+  column: number,
+  row: number,
+  columns: number,
+  total: number,
+) {
+  if (total <= 0) return 0;
+  const count = Math.max(1, Math.floor(columns));
+  const col = Math.max(0, Math.min(column, count - 1));
+  return Math.max(0, Math.min(Math.max(0, row) * count + col, total - 1));
+}
+
 function readStore(): Stored {
   if (typeof window === "undefined") return emptyStore();
   try {
