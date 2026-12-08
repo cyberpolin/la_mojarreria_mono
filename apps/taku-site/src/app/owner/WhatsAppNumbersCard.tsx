@@ -4,8 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/inbox/ui";
 import { cx } from "@/components/inbox/helpers";
 import { CardDragHandle } from "./cardDrag";
+import {
+  connectionHealthNotice,
+  type ConnectionHealthFields,
+} from "./connectionHealth";
 
-export type OwnerWhatsAppNumber = {
+export type OwnerWhatsAppNumber = ConnectionHealthFields & {
   id: string;
   displayName: string;
   phoneNumber: string | null;
@@ -13,8 +17,6 @@ export type OwnerWhatsAppNumber = {
   timezone?: string;
   lastConnectedAt?: string | null;
   lastDisconnectedAt?: string | null;
-  // True when WhatsApp Service did not answer the live status check.
-  statusUnconfirmed?: boolean;
 };
 
 function hasText(value: string | null | undefined): value is string {
@@ -175,8 +177,11 @@ export function WhatsAppNumbersCard({
             const lastConnected = formatDateTime(number.lastConnectedAt);
             const lastDisconnected = formatDateTime(number.lastDisconnectedAt);
             const name = number.displayName.trim();
-            const unconfirmed = Boolean(number.statusUnconfirmed);
-            const connected = number.status === "connected" && !unconfirmed;
+            const notice = connectionHealthNotice(number);
+            const connected = number.status === "connected" && !notice;
+            const offerQr = notice
+              ? notice.relink
+              : !connected && number.status !== "disabled";
             return (
               <div
                 key={number.id}
@@ -220,14 +225,11 @@ export function WhatsAppNumbersCard({
                           : "border-slate-300 bg-white text-slate-700",
                       )}
                     >
-                      {unconfirmed
-                        ? "Sin confirmar"
-                        : numberStatusLabel(number.status)}
+                      {notice?.badge ?? numberStatusLabel(number.status)}
                     </p>
-                    {unconfirmed ? (
+                    {notice ? (
                       <p className="mt-2 text-xs text-slate-500">
-                        WhatsApp Service no respondio. Si no llegan mensajes,
-                        vuelve a conectar con el QR.
+                        {notice.detail}
                       </p>
                     ) : null}
                   </div>
@@ -313,9 +315,9 @@ export function WhatsAppNumbersCard({
                   onClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}
                 >
-                  {!connected ? (
+                  {offerQr ? (
                     <Button onClick={() => onConnect(number.id)}>
-                      Conectar con QR
+                      {notice?.relink ? "Volver a vincular" : "Conectar con QR"}
                     </Button>
                   ) : null}
                   {phone ? (

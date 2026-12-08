@@ -5,8 +5,12 @@ import { takuApi } from "@/lib/taku-api";
 import { formatDate } from "@/components/inbox/helpers";
 import { Button, Field, Input, Select, TextArea } from "@/components/inbox/ui";
 import { timezoneOptions } from "./AddNumberForm";
+import {
+  connectionHealthNotice,
+  type ConnectionHealthFields,
+} from "./connectionHealth";
 
-export type OwnerWhatsAppAccount = {
+export type OwnerWhatsAppAccount = ConnectionHealthFields & {
   id: string;
   displayName: string;
   description: string | null;
@@ -16,8 +20,6 @@ export type OwnerWhatsAppAccount = {
   enabled: boolean;
   useWorkspaceBusinessHours: boolean;
   useWorkspaceBotSettings: boolean;
-  // True when WhatsApp Service did not answer the live status check.
-  statusUnconfirmed?: boolean;
 };
 
 export function NumberForms({
@@ -52,6 +54,7 @@ export function NumberForms({
   }, []);
   const [message, setMessage] = useState<string | null>(null);
   const selectedIsConnected = account.status === "connected";
+  const healthNotice = connectionHealthNotice(account);
   const qrImage =
     qr?.imageUrl &&
     (qr.imageUrl.startsWith("data:image/") ||
@@ -240,17 +243,20 @@ export function NumberForms({
               <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
                 La vinculacion ya esta activa para este workspace.
               </p>
-            ) : account.statusUnconfirmed ? (
-              <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
-                WhatsApp Service no respondio, asi que no podemos confirmar la
-                conexion. Pulsa Regenerar QR y escanealo desde WhatsApp.
-              </p>
-            ) : (
+            ) : healthNotice ? null : (
               <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
                 La sesion se cerro sin un codigo. Pulsa Regenerar QR y espera a
                 que aparezca la imagen.
               </p>
             )}
+            {healthNotice && !qrImage ? (
+              <div className="mx-auto mt-3 max-w-sm rounded-lg border border-slate-300 bg-white p-3 text-left text-sm text-slate-700">
+                <p className="font-semibold text-slate-950">
+                  {healthNotice.badge}
+                </p>
+                <p className="mt-1">{healthNotice.detail}</p>
+              </div>
+            ) : null}
             {pairing && pairingStatus ? (
               <p className="mt-3 text-xs font-semibold text-slate-600">
                 {pairingStatus}

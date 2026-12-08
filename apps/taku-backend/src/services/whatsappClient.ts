@@ -134,6 +134,11 @@ export const whatsappClient = {
         hasQr?: boolean;
         phone?: string | null;
         state?: string;
+        sessionIssue?: {
+          recentFailures?: number;
+          windowMinutes?: number;
+          lastSeenAt?: string | null;
+        } | null;
       };
     }
     return null;

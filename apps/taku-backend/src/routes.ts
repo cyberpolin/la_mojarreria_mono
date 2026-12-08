@@ -123,7 +123,10 @@ import {
 } from "./services/mercadoPagoClient.js";
 import { resolveGoogleMapsLink } from "./services/googleMapsSearch.js";
 import { whatsappClient } from "./services/whatsappClient.js";
-import { liveAccountStatus } from "./services/liveAccountStatus.js";
+import {
+  liveAccountStatus,
+  type LiveCheck,
+} from "./services/liveAccountStatus.js";
 import { id, now, type JsonStore } from "./store/jsonStore.js";
 import type {
   AutomationRule,
@@ -1619,11 +1622,11 @@ function assertMenuNameAvailable(
 
 export function createApiRouter(store: JsonStore, realtime: Realtime) {
   // Asks WhatsApp Service for the live status of the workspace's numbers and
-  // saves what it answers. Returns the ids it could not confirm.
+  // saves what it answers. Returns what each check found, by account id.
   async function refreshLiveWhatsAppStatuses(
     workspaceId: string,
     accountIds?: string[],
-  ): Promise<Set<string>> {
+  ): Promise<Map<string, LiveCheck>> {
     const snapshot = await store.read();
     const statusChecks = await Promise.all(
       snapshot.whatsappAccounts
@@ -1651,10 +1654,13 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         }
       });
     }
-    return new Set(
-      statusChecks
-        .filter((item) => !item.remoteStatus)
-        .map((item) => item.accountId),
+    return new Map(
+      statusChecks.map((item): [string, LiveCheck] => [
+        item.accountId,
+        item.remoteStatus
+          ? { answered: true, sessionIssue: item.remoteStatus.sessionIssue }
+          : { answered: false },
+      ]),
     );
   }
 
@@ -4606,7 +4612,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     "/whatsapp-accounts",
     asyncHandler(async (req, res) => {
       const context = assertWorkspace(req);
-      const uncheckedIds = await refreshLiveWhatsAppStatuses(
+      const liveChecks = await refreshLiveWhatsAppStatuses(
         context.workspace.id,
       );
       const database = await store.read();
@@ -4615,7 +4621,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         .map((item) =>
           liveAccountStatus(
             whatsappAccountView(item, database),
-            uncheckedIds.has(item.id),
+            liveChecks.get(item.id),
           ),
         )
         .filter((item) =>
@@ -4725,7 +4731,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     "/whatsapp-accounts/:id",
     asyncHandler(async (req, res) => {
       const context = assertWorkspace(req);
-      const uncheckedIds = await refreshLiveWhatsAppStatuses(
+      const liveChecks = await refreshLiveWhatsAppStatuses(
         context.workspace.id,
         [req.params.id],
       );
@@ -4759,7 +4765,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       ok(res, {
         ...liveAccountStatus(
           whatsappAccountView(account, database),
-          uncheckedIds.has(account.id),
+          liveChecks.get(account.id),
         ),
         recentConversations,
       });
