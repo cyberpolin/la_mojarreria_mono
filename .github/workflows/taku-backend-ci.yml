@@ -3,7 +3,7 @@ name: TAKU Backend CI
 on:
   pull_request:
     paths:
-      - "taku-backend/**"
+      - "apps/taku-backend/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "package.json"
@@ -13,7 +13,7 @@ on:
       - main
       - taku-deployment
     paths:
-      - "taku-backend/**"
+      - "apps/taku-backend/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "package.json"
@@ -35,7 +35,7 @@ jobs:
         env:
           CHECK_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CHECK_HEAD_SHA: ${{ github.sha }}
-        run: scripts/check-service-changes.sh taku-backend
+        run: scripts/check-service-changes.sh apps/taku-backend
 
       - name: Setup pnpm
         if: steps.changes.outputs.changed == 'true'

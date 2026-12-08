@@ -34,9 +34,9 @@ trap cleanup EXIT INT TERM
 cd "$ROOT_DIR"
 
 (
-  cd "$ROOT_DIR/taku-backend"
+  cd "$ROOT_DIR/apps/taku-backend"
   load_env_file "$ROOT_DIR/.env"
-  load_env_file "$ROOT_DIR/taku-backend/.env"
+  load_env_file "$ROOT_DIR/apps/taku-backend/.env"
   pnpm dev
 ) &
 

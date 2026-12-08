@@ -11,7 +11,7 @@ on:
     branches:
       - taku-deployment
     paths:
-      - "taku-backend/**"
+      - "apps/taku-backend/**"
       - "apps/service-ports.conf"
       - "apps/TAKU_BACKEND_SITE.conf"
       - "scripts/taku-service-helpers.sh"
@@ -155,10 +155,10 @@ jobs:
             exit 1
           fi
 
-          printf '%s\n' "$TAKU_BACKEND_ENV_FILE" > taku-backend/.env
-          chmod 600 taku-backend/.env
-          echo "Generated taku-backend/.env"
-          wc -c taku-backend/.env
+          printf '%s\n' "$TAKU_BACKEND_ENV_FILE" > apps/taku-backend/.env
+          chmod 600 apps/taku-backend/.env
+          echo "Generated apps/taku-backend/.env"
+          wc -c apps/taku-backend/.env
 
           echo "TAKU_BACKEND_ENV_FILE keys:"
           awk '
@@ -169,7 +169,7 @@ jobs:
               gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
               print "- " key
             }
-          ' taku-backend/.env
+          ' apps/taku-backend/.env
 
           has_env_key() {
             awk -F= -v expected="$1" '
@@ -180,7 +180,7 @@ jobs:
                 if (key == expected) found=1
               }
               END { exit found ? 0 : 1 }
-            ' taku-backend/.env
+            ' apps/taku-backend/.env
           }
 
           env_value_length() {
@@ -196,7 +196,7 @@ jobs:
                   exit
                 }
               }
-            ' taku-backend/.env
+            ' apps/taku-backend/.env
           }
 
           for name in TAKU_BACKEND_JWT_SECRET TAKU_BACKEND_REFRESH_SECRET; do
@@ -237,7 +237,7 @@ jobs:
               echo "$name already in TAKU_BACKEND_ENV_FILE (length: $(env_value_length "$name"))"
               return 0
             fi
-            printf '%s=%s\n' "$name" "$value" >> taku-backend/.env
+            printf '%s=%s\n' "$name" "$value" >> apps/taku-backend/.env
             echo "$name appended (length: ${#value})"
           }
 
@@ -260,7 +260,7 @@ jobs:
             --exclude "data" \
             --exclude "dist" \
             --exclude "node_modules" \
-            taku-backend/ /tmp/taku-backend-release/
+            apps/taku-backend/ /tmp/taku-backend-release/
           tar -czf taku-backend-release.tar.gz -C /tmp taku-backend-release
           ls -lh taku-backend-release.tar.gz
 
