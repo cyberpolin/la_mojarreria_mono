@@ -16,6 +16,8 @@ export type OwnerWhatsAppAccount = {
   enabled: boolean;
   useWorkspaceBusinessHours: boolean;
   useWorkspaceBotSettings: boolean;
+  // True when WhatsApp Service did not answer the live status check.
+  statusUnconfirmed?: boolean;
 };
 
 export function NumberForms({
@@ -237,6 +239,11 @@ export function NumberForms({
             ) : selectedIsConnected ? (
               <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
                 La vinculacion ya esta activa para este workspace.
+              </p>
+            ) : account.statusUnconfirmed ? (
+              <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">
+                WhatsApp Service no respondio, asi que no podemos confirmar la
+                conexion. Pulsa Regenerar QR y escanealo desde WhatsApp.
               </p>
             ) : (
               <p className="mx-auto mt-3 max-w-sm text-sm text-slate-600">

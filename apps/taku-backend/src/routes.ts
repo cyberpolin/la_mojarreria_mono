@@ -123,6 +123,7 @@ import {
 } from "./services/mercadoPagoClient.js";
 import { resolveGoogleMapsLink } from "./services/googleMapsSearch.js";
 import { whatsappClient } from "./services/whatsappClient.js";
+import { liveAccountStatus } from "./services/liveAccountStatus.js";
 import { id, now, type JsonStore } from "./store/jsonStore.js";
 import type {
   AutomationRule,
@@ -1617,6 +1618,46 @@ function assertMenuNameAvailable(
 }
 
 export function createApiRouter(store: JsonStore, realtime: Realtime) {
+  // Asks WhatsApp Service for the live status of the workspace's numbers and
+  // saves what it answers. Returns the ids it could not confirm.
+  async function refreshLiveWhatsAppStatuses(
+    workspaceId: string,
+    accountIds?: string[],
+  ): Promise<Set<string>> {
+    const snapshot = await store.read();
+    const statusChecks = await Promise.all(
+      snapshot.whatsappAccounts
+        .filter((item) => item.workspaceId === workspaceId)
+        .filter((item) => !accountIds || accountIds.includes(item.id))
+        .filter((item) => item.status !== "disabled")
+        .map(async (account) => ({
+          accountId: account.id,
+          remoteStatus: await whatsappClient
+            .getConnectionStatus(account.externalInstanceId)
+            .catch(() => null),
+        })),
+    );
+    if (statusChecks.some((item) => item.remoteStatus)) {
+      await store.update((database) => {
+        for (const statusCheck of statusChecks) {
+          const account = database.whatsappAccounts.find(
+            (item) =>
+              item.id === statusCheck.accountId &&
+              item.workspaceId === workspaceId,
+          );
+          if (account) {
+            applyRemoteWhatsAppStatus(account, statusCheck.remoteStatus);
+          }
+        }
+      });
+    }
+    return new Set(
+      statusChecks
+        .filter((item) => !item.remoteStatus)
+        .map((item) => item.accountId),
+    );
+  }
+
   const router = Router();
   const auth = requireAuth(store);
   const workspace = requireWorkspace(store);
@@ -4565,40 +4606,18 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     "/whatsapp-accounts",
     asyncHandler(async (req, res) => {
       const context = assertWorkspace(req);
-      const snapshot = await store.read();
-      const statusChecks = await Promise.all(
-        snapshot.whatsappAccounts
-          .filter((item) => item.workspaceId === context.workspace.id)
-          .filter((item) => item.status !== "disabled")
-          .map(async (account) => ({
-            accountId: account.id,
-            remoteStatus: await whatsappClient
-              .getConnectionStatus(account.externalInstanceId)
-              .catch(() => null),
-          })),
-      );
-      if (statusChecks.some((item) => item.remoteStatus)) {
-        await store.update((database) => {
-          for (const statusCheck of statusChecks) {
-            const account = database.whatsappAccounts.find(
-              (item) =>
-                item.id === statusCheck.accountId &&
-                item.workspaceId === context.workspace.id,
-            );
-            if (account) {
-              applyRemoteWhatsAppStatus(account, statusCheck.remoteStatus);
-            }
-          }
-        });
-      }
-      const uncheckedIds = new Set(
-        statusChecks
-          .filter((item) => !item.remoteStatus)
-          .map((item) => item.accountId),
+      const uncheckedIds = await refreshLiveWhatsAppStatuses(
+        context.workspace.id,
       );
       const database = await store.read();
       const rows = database.whatsappAccounts
         .filter((item) => item.workspaceId === context.workspace.id)
+        .map((item) =>
+          liveAccountStatus(
+            whatsappAccountView(item, database),
+            uncheckedIds.has(item.id),
+          ),
+        )
         .filter((item) =>
           req.query.status ? item.status === req.query.status : true,
         )
@@ -4609,13 +4628,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
                 .toLowerCase()
                 .includes(search.toLowerCase())
             : true;
-        })
-        .map((item) => ({
-          ...whatsappAccountView(item, database),
-          // WhatsApp Service did not answer, so status is the last one saved
-          // and may be stale (for example "connected" after the session died).
-          statusUnconfirmed: uncheckedIds.has(item.id),
-        }));
+        });
       const page = pageResponse(rows, req.query);
       paginated(res, page.items, { ...page.pagination, total: page.total });
     }),
@@ -4712,6 +4725,10 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     "/whatsapp-accounts/:id",
     asyncHandler(async (req, res) => {
       const context = assertWorkspace(req);
+      const uncheckedIds = await refreshLiveWhatsAppStatuses(
+        context.workspace.id,
+        [req.params.id],
+      );
       const database = await store.read();
       const account = findAccount(
         database,
@@ -4740,7 +4757,10 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           };
         });
       ok(res, {
-        ...whatsappAccountView(account, database),
+        ...liveAccountStatus(
+          whatsappAccountView(account, database),
+          uncheckedIds.has(account.id),
+        ),
         recentConversations,
       });
     }),
