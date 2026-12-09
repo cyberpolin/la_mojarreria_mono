@@ -342,7 +342,9 @@ jobs:
               free -h || true
               ls -lh /tmp/taku-backend-release.tar.gz /tmp/taku-backend-infra.tar.gz
 
-              if command -v apt-get >/dev/null 2>&1; then
+              # nginx/certbot are installed once; skipping apt when present avoids
+              # failing on the apt lock while another deploy holds it.
+              if command -v apt-get >/dev/null 2>&1 && ! { { [ -x /usr/sbin/nginx ] || command -v nginx >/dev/null 2>&1; } && command -v certbot >/dev/null 2>&1; }; then
                 wait_for_apt_locks() {
                   MAX_WAIT_SECONDS=120
                   waited=0
@@ -360,9 +362,9 @@ jobs:
                 }
 
                 wait_for_apt_locks
-                run_sudo apt-get update
+                run_sudo apt-get -o DPkg::Lock::Timeout=300 update
                 wait_for_apt_locks
-                run_sudo apt-get install -y nginx certbot python3-certbot-nginx
+                run_sudo apt-get -o DPkg::Lock::Timeout=300 install -y nginx certbot python3-certbot-nginx
               fi
 
               rm -rf /tmp/taku-backend-infra
