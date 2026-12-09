@@ -7,11 +7,12 @@ import {
   type AnyMessageContent,
   type BaileysEventMap,
   type WASocket,
-  type proto,
+  proto,
 } from "@whiskeysockets/baileys";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { open, readFile, rm, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import type { Logger } from "pino";
 import qrcode from "qrcode-terminal";
 import type { AppConfig } from "../config.js";
@@ -27,6 +28,10 @@ import { activateDummyRegistry } from "../services/dummyRegistryApi.js";
 import { recordInboundContact } from "../services/inboundContactStore.js";
 import { recordDebugLog } from "../services/debugLogStore.js";
 import { recordReceivedMessageLog } from "../services/receivedMessageLogStore.js";
+import {
+  openMessageRetryStore,
+  type MessageRetryStore,
+} from "../services/messageRetryStore.js";
 import {
   getConnectionSessionIssue,
   resetConnectionSessionIssue,
@@ -184,7 +189,7 @@ export class WhatsAppClient {
   private statusChangeHandler: StatusChangeHandler | null = null;
   private pairedPhone: string | null = null;
   private phoneByLid = new Map<string, string>();
-  private messageCache = new Map<string, proto.IMessage>();
+  private retryStore: MessageRetryStore | null = null;
   private lockAcquired = false;
   private saveChain: Promise<void> = Promise.resolve();
   private saveCreds: (() => Promise<void>) | null = null;
@@ -253,7 +258,7 @@ export class WhatsAppClient {
         maxMsgRetryCount: 5,
         shouldSyncHistoryMessage: () => false,
         getMessage: async (key) =>
-          key.id ? this.messageCache.get(key.id) : undefined,
+          key.id ? this.loadRememberedMessage(key.id) : undefined,
       });
     } catch (error) {
       await this.releaseLock();
@@ -390,6 +395,7 @@ export class WhatsAppClient {
     }
 
     await this.releaseLock();
+    this.closeRetryStore();
     this.latestQr = null;
     this.connectionStatus = "close";
     this.updateServiceState("INACTIVE", "stopped");
@@ -401,7 +407,7 @@ export class WhatsAppClient {
     this.latestQr = null;
     this.pairedPhone = null;
     this.phoneByLid.clear();
-    this.messageCache.clear();
+
     resetSessionIssue();
     resetConnectionSessionIssue(this.connectionId);
     recordDebugLog({
@@ -1345,16 +1351,45 @@ export class WhatsAppClient {
     );
   }
 
+  // Lives in the auth folder: it belongs to this session and goes away when
+  // the session is reset (messages from an old session cannot be re-sent).
+  private getRetryStore(): MessageRetryStore {
+    this.retryStore ??= openMessageRetryStore(
+      join(this.config.whatsappAuthDir, "messages.sqlite"),
+    );
+    return this.retryStore;
+  }
+
+  private closeRetryStore(): void {
+    this.retryStore?.close();
+    this.retryStore = null;
+  }
+
   private rememberMessage(messageId: string, message: proto.IMessage): void {
-    this.messageCache.set(messageId, message);
-
-    if (this.messageCache.size <= 500) {
-      return;
+    try {
+      this.getRetryStore().save(
+        messageId,
+        proto.Message.encode(message).finish(),
+      );
+    } catch (error) {
+      // Never fail a send because the retry copy could not be written.
+      this.logger.warn(
+        { err: error, messageId },
+        "could not store message for retries",
+      );
     }
+  }
 
-    const oldestMessageId = this.messageCache.keys().next().value;
-    if (oldestMessageId) {
-      this.messageCache.delete(oldestMessageId);
+  private loadRememberedMessage(messageId: string): proto.IMessage | undefined {
+    try {
+      const stored = this.getRetryStore().get(messageId);
+      return stored ? proto.Message.decode(stored) : undefined;
+    } catch (error) {
+      this.logger.warn(
+        { err: error, messageId },
+        "could not load message for a retry request",
+      );
+      return undefined;
     }
   }
 }
