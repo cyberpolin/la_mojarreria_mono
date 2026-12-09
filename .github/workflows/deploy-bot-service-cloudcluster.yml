@@ -48,7 +48,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 20.19.4
+          node-version-file: apps/bot-service/.nvmrc
 
       - name: Resolve CloudCluster deploy env
         id: cloudcluster
@@ -284,6 +284,7 @@ jobs:
           cp scripts/ensure-taku-service-certs.sh /tmp/taku-bot-service-infra/scripts/ensure-taku-service-certs.sh
           cp scripts/enable-taku-nginx-sites.sh /tmp/taku-bot-service-infra/scripts/enable-taku-nginx-sites.sh
           cp scripts/taku-flow-logs.sh /tmp/taku-bot-service-infra/scripts/taku-flow-logs.sh
+          cp scripts/ensure-node.sh /tmp/taku-bot-service-infra/scripts/ensure-node.sh
           chmod +x /tmp/taku-bot-service-infra/scripts/*.sh
           tar -czf taku-bot-service-infra.tar.gz -C /tmp taku-bot-service-infra
           ls -lh taku-bot-service-infra.tar.gz
@@ -488,6 +489,11 @@ jobs:
               echo "nvm.sh not found; using system node"
             fi
 
+            # Runs on the Node in apps/bot-service/.nvmrc, installed for this user (no
+            # sudo) and handed to PM2 as the interpreter; system Node untouched.
+            APP_NODE_BIN="$(/tmp/taku-bot-service-infra/scripts/ensure-node.sh "$(cat .nvmrc)")"
+            export APP_NODE_BIN
+            export PATH="$(dirname "$APP_NODE_BIN"):$PATH"
             node --version
             PNPM_CMD="pnpm"
             if command -v pnpm >/dev/null 2>&1; then
@@ -508,6 +514,7 @@ jobs:
             $PNPM_CMD config get store-dir
 
             $PNPM_CMD install --prod=false --no-frozen-lockfile
+            $PNPM_CMD rebuild
             $PNPM_CMD exec tsc --version
             $PNPM_CMD list --depth 0 || true
             du -sh node_modules 2>/dev/null || true
@@ -515,6 +522,8 @@ jobs:
             find dist -maxdepth 2 -type f -print
             mkdir -p data
             PM2_CMD="$PNPM_CMD dlx pm2@5.4.3"
+            # delete first: a reload keeps the old interpreter.
+            $PM2_CMD delete mojarreria-bot-service || true
             PORT=3140 $PM2_CMD startOrReload ecosystem.config.cjs --env production --update-env
             $PM2_CMD save
             $PM2_CMD status

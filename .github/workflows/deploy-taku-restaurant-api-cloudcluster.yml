@@ -48,7 +48,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 20.19.4
+          node-version-file: apps/taku-restaurant-api/.nvmrc
 
       - name: Resolve CloudCluster deploy env
         id: cloudcluster
@@ -251,6 +251,7 @@ jobs:
           cp scripts/ensure-taku-service-certs.sh /tmp/taku-restaurant-api-infra/scripts/ensure-taku-service-certs.sh
           cp scripts/enable-taku-nginx-sites.sh /tmp/taku-restaurant-api-infra/scripts/enable-taku-nginx-sites.sh
           cp scripts/taku-flow-logs.sh /tmp/taku-restaurant-api-infra/scripts/taku-flow-logs.sh
+          cp scripts/ensure-node.sh /tmp/taku-restaurant-api-infra/scripts/ensure-node.sh
           chmod +x /tmp/taku-restaurant-api-infra/scripts/*.sh
           tar -czf taku-restaurant-api-infra.tar.gz -C /tmp taku-restaurant-api-infra
           ls -lh taku-restaurant-api-infra.tar.gz
@@ -381,6 +382,11 @@ jobs:
               cd "$DEPLOY_PATH"
               mkdir -p data
 
+              # Runs on the Node in apps/taku-restaurant-api/.nvmrc, installed for this user (no
+              # sudo) and handed to PM2 as the interpreter; system Node untouched.
+              APP_NODE_BIN="$(/tmp/taku-restaurant-api-infra/scripts/ensure-node.sh "$(cat .nvmrc)")"
+              export APP_NODE_BIN
+              export PATH="$(dirname "$APP_NODE_BIN"):$PATH"
               node --version || true
               PNPM_CMD="pnpm"
               if command -v pnpm >/dev/null 2>&1; then
@@ -398,11 +404,12 @@ jobs:
               fi
               $PNPM_CMD --version
               $PNPM_CMD install --prod=false --no-frozen-lockfile
+              $PNPM_CMD rebuild
               $PNPM_CMD build
               $PNPM_CMD run seed
               PM2_CMD="$PNPM_CMD dlx pm2@5.4.3"
               $PM2_CMD delete taku-restaurant-api || true
-              PORT=3160 $PM2_CMD start dist/index.js --name taku-restaurant-api --update-env
+              PORT=3160 $PM2_CMD start dist/index.js --name taku-restaurant-api --interpreter "$APP_NODE_BIN" --update-env
               $PM2_CMD save
               $PM2_CMD describe taku-restaurant-api
               $PM2_CMD status
