@@ -643,8 +643,8 @@ importers:
   apps/wa-service:
     dependencies:
       "@whiskeysockets/baileys":
-        specifier: 6.7.21
-        version: 6.7.21(audio-decode@2.2.3)(sharp@0.34.5)
+        specifier: 7.1.1
+        version: 7.1.1(audio-decode@2.2.3)(better-sqlite3@11.10.0)(sharp@0.34.5)
       better-sqlite3:
         specifier: ^11.10.0
         version: 11.10.0
@@ -2338,6 +2338,12 @@ packages:
     resolution:
       {
         integrity: sha512-k7vvKPbf7J2fZ5klGRD9AeKfUvojuZIQ3BT5u7Jfv+puwXkUBUT5PVyMDfJZpy30CBDXGMgw7fguK/lpOMBvgw==,
+      }
+
+  "@borewit/text-codec@0.2.3":
+    resolution:
+      {
+        integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==,
       }
 
   "@braintree/sanitize-url@7.0.4":
@@ -6458,6 +6464,13 @@ packages:
         integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==,
       }
 
+  "@whiskeysockets/baileys-core@0.6.1":
+    resolution:
+      {
+        integrity: sha512-7ih5z4WpnU7B7Lo7S+NBECvBxdC7IAjxbWDY1AjR4bcycShrTN+W2hnX+0zLMwC4xmNuMXlMpcrisg8gOumclw==,
+      }
+    engines: { node: ">=20.0.0" }
+
   "@whiskeysockets/baileys@6.7.21":
     resolution:
       {
@@ -6479,6 +6492,30 @@ packages:
       jimp:
         optional: true
       link-preview-js:
+        optional: true
+
+  "@whiskeysockets/baileys@7.1.1":
+    resolution:
+      {
+        integrity: sha512-1HIap5nhOysfhWm5U+0645AwO2bVX8j7lgKG6FcQ4UlEDqjGSOE4TAwiobJLWXffpZiIH2FBZ4hCJ4kNT/c5ag==,
+      }
+    engines: { node: ">=20.0.0" }
+    peerDependencies:
+      audio-decode: ^2.1.3
+      better-sqlite3: ^11.0.0 || ^12.11.1
+      jimp: ^1.6.1
+      link-preview-js: ^3.0.0 || ^4.0.4
+      sharp: "*"
+    peerDependenciesMeta:
+      audio-decode:
+        optional: true
+      better-sqlite3:
+        optional: true
+      jimp:
+        optional: true
+      link-preview-js:
+        optional: true
+      sharp:
         optional: true
 
   "@wry/caches@1.0.1":
@@ -7185,6 +7222,13 @@ packages:
     engines: { node: ^14.15.0 || ^16.10.0 || >=18.0.0 }
     peerDependencies:
       "@babel/core": ^7.0.0
+
+  baileys-core@0.6.1:
+    resolution:
+      {
+        integrity: sha512-drQflkpZlOfcmvOfJLNknQFncbo5grCFRPPIk4uSD4tmZ1JSCoSeWHbbVmBNgj2ScT59YPRvC9N0xsatrqLutg==,
+      }
+    engines: { node: ">=20.0.0" }
 
   baileys@6.7.21:
     resolution:
@@ -7975,6 +8019,13 @@ packages:
         integrity: sha512-nTjqfcBFEipKdXCv4YDQWCfmcLZKm81ldF0pAopTvyrFGVbcR6P/VAAd5G7N+0tTr8QqiU0tFadD6FK4NtJwOA==,
       }
     engines: { node: ">= 0.6" }
+
+  content-type@2.1.0:
+    resolution:
+      {
+        integrity: sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==,
+      }
+    engines: { node: ">=18" }
 
   convert-source-map@1.9.0:
     resolution:
@@ -9648,6 +9699,13 @@ packages:
     resolution:
       {
         integrity: sha512-8kPJMIGz1Yt/aPEwOsrR97ZyZaD1Iqm8PClb1nYFclUCkBi0Ma5IsYNQzvSFS9ib51lWyIw5mIT9rWzI/xjpzA==,
+      }
+    engines: { node: ">=20" }
+
+  file-type@21.3.4:
+    resolution:
+      {
+        integrity: sha512-Ievi/yy8DS3ygGvT47PjSfdFoX+2isQueoYP1cntFW1JLYAuS4GD7NUPGg4zv2iZfV52uDyk5w5Z0TdpRS6Q1g==,
       }
     engines: { node: ">=20" }
 
@@ -11505,6 +11563,13 @@ packages:
       }
     engines: { node: ">= 0.8.0" }
 
+  libsignal@7.0.1:
+    resolution:
+      {
+        integrity: sha512-2IIW9BfGmvPvFU3nOisec2x4WU4HKkJzgceXQMGQ6OH3qBiv1vITOCTii0AAK6gEeFDrtTXPFLiNjSzdmaHB6w==,
+      }
+    engines: { node: ">=20.0.0" }
+
   libsignal@https://codeload.github.com/whiskeysockets/libsignal-node/tar.gz/64345d0e30ca6adba46d76a90f9546270002fe7d:
     resolution:
       {
@@ -11751,6 +11816,13 @@ packages:
         integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==,
       }
 
+  lru-cache@11.5.4:
+    resolution:
+      {
+        integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==,
+      }
+    engines: { node: 20 || >=22 }
+
   lru-cache@5.1.1:
     resolution:
       {
@@ -11905,6 +11977,13 @@ packages:
         integrity: sha512-aisnrDP4GNe06UcKFnV5bfMNPBUw4jsLGaWwWfnH3v02GnBuXX2MCVn5RbrWo0j3pczUilYblq7fQ7Nw2t5XKw==,
       }
     engines: { node: ">= 0.8" }
+
+  media-typer@2.0.0:
+    resolution:
+      {
+        integrity: sha512-kOy3OxT2HH39N70UnKgu4NWDZjLOz8W/mfyvniHjRH/DrL3f2pOfvWQ4p60offbbtDAnXWp0v9LfMIqMec269Q==,
+      }
+    engines: { node: ">=18" }
 
   memoize-one@5.2.1:
     resolution:
@@ -12300,6 +12379,13 @@ packages:
     resolution:
       {
         integrity: sha512-j++ltLxHDb5VCXET9FzQ8bnueiLHwQKgCO7vcbkRH/3F7fRjPkv6qncGEJ47yFhmemcYtgvsOAlcQ1dRBTkDjg==,
+      }
+    engines: { node: ">=18" }
+
+  music-metadata@11.16.1:
+    resolution:
+      {
+        integrity: sha512-uR/mHK6eyfl8h3jVCobF5b38Mfg1IDJMiBxIVbmm5F+G1OXEFcUpQHveO84tJBAqvY93GCRY2R4kDyx7s06Rug==,
       }
     engines: { node: ">=18" }
 
@@ -13372,6 +13458,21 @@ packages:
         integrity: sha512-+k0vdJKNdW+Vu+dYe8tZA/VvQb6XKNWexC6URwBFXxNnjLJz9nQJCemGyNgRAWD+B7+nGNc9qMPGwcD7s4nzUw==,
       }
     engines: { node: ">=12.0.0" }
+
+  protobufjs@7.6.6:
+    resolution:
+      {
+        integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==,
+      }
+    engines: { node: ">=12.0.0" }
+
+  protococktail@2.1057788672.0:
+    resolution:
+      {
+        integrity: sha512-6R65GDGBfcvAEDzN9i8BAgXuqijuaA172dnjloukuwr3IhnBZagc/5MMolY6kgnzq8PdcTNqZtJcu5LChQFWlQ==,
+      }
+    engines: { node: ">=20.0.0" }
+    deprecated: Published before review; use 2.1029496320.0 or protococktail@3
 
   proxy-addr@2.0.7:
     resolution:
@@ -15069,6 +15170,13 @@ packages:
     resolution:
       {
         integrity: sha512-KIy5nylvC5le1OdaaoCJ07L+8iQzJHGH6pWDuzS+d07Cu7n1MZ2x26P8ZKIWfbK02+XIL8Mp4RkWeqdUCrDMfg==,
+      }
+    engines: { node: ">=18" }
+
+  strtok3@10.8.0:
+    resolution:
+      {
+        integrity: sha512-e6bW3fD6V01DPmcbLfNtn0cjsiHvTKS/hivgbzqYMfHb/nLes4QQ0H5QBxlkPQayF4xv08AvlSgptGwN86Eemw==,
       }
     engines: { node: ">=18" }
 
@@ -17971,6 +18079,8 @@ snapshots:
 
   "@borewit/text-codec@0.2.1": {}
 
+  "@borewit/text-codec@0.2.3": {}
+
   "@braintree/sanitize-url@7.0.4": {}
 
   "@cacheable/memory@2.0.7":
@@ -18373,7 +18483,7 @@ snapshots:
       undici: 6.23.0
       unique-string: 2.0.0
       wrap-ansi: 7.0.0
-      ws: 8.20.0
+      ws: 8.21.0
     transitivePeerDependencies:
       - bufferutil
       - encoding
@@ -21317,6 +21427,8 @@ snapshots:
       "@webassemblyjs/ast": 1.14.1
       "@xtuc/long": 4.2.2
 
+  "@whiskeysockets/baileys-core@0.6.1": {}
+
   "@whiskeysockets/baileys@6.7.21(audio-decode@2.2.3)(sharp@0.34.5)":
     dependencies:
       "@cacheable/node-cache": 1.7.6
@@ -21334,6 +21446,28 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - debug
+      - supports-color
+      - utf-8-validate
+
+  "@whiskeysockets/baileys@7.1.1(audio-decode@2.2.3)(better-sqlite3@11.10.0)(sharp@0.34.5)":
+    dependencies:
+      "@cacheable/node-cache": 1.7.6
+      "@hapi/boom": 9.1.4
+      "@whiskeysockets/baileys-core": 0.6.1
+      async-mutex: 0.5.0
+      libsignal: 7.0.1
+      long: 5.3.2
+      lru-cache: 11.5.4
+      music-metadata: 11.16.1
+      pino: 9.14.0
+      protococktail: 2.1057788672.0
+      ws: 8.21.0
+    optionalDependencies:
+      audio-decode: 2.2.3
+      better-sqlite3: 11.10.0
+      sharp: 0.34.5
+    transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - utf-8-validate
 
@@ -21804,6 +21938,8 @@ snapshots:
       "@babel/core": 7.29.0
       babel-plugin-jest-hoist: 29.6.3
       babel-preset-current-node-syntax: 1.2.0(@babel/core@7.29.0)
+
+  baileys-core@0.6.1: {}
 
   baileys@6.7.21(audio-decode@2.2.3)(sharp@0.34.5):
     dependencies:
@@ -22278,6 +22414,8 @@ snapshots:
   content-disposition@1.0.1: {}
 
   content-type@1.0.5: {}
+
+  content-type@2.1.0: {}
 
   convert-source-map@1.9.0: {}
 
@@ -23613,6 +23751,15 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  file-type@21.3.4:
+    dependencies:
+      "@tokenizer/inflate": 0.4.1
+      strtok3: 10.8.0
+      token-types: 6.1.2
+      uint8array-extras: 1.5.0
+    transitivePeerDependencies:
+      - supports-color
+
   file-uri-to-path@1.0.0: {}
 
   fill-range@7.1.1:
@@ -24942,6 +25089,10 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
+  libsignal@7.0.1:
+    dependencies:
+      baileys-core: 0.6.1
+
   libsignal@https://codeload.github.com/whiskeysockets/libsignal-node/tar.gz/64345d0e30ca6adba46d76a90f9546270002fe7d:
     dependencies:
       curve25519-js: 0.0.4
@@ -25059,6 +25210,8 @@ snapshots:
 
   lru-cache@10.4.3: {}
 
+  lru-cache@11.5.4: {}
+
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
@@ -25155,6 +25308,8 @@ snapshots:
   media-typer@0.3.0: {}
 
   media-typer@1.1.0: {}
+
+  media-typer@2.0.0: {}
 
   memoize-one@5.2.1: {}
 
@@ -25484,6 +25639,21 @@ snapshots:
       file-type: 21.3.0
       media-typer: 1.1.0
       strtok3: 10.3.4
+      token-types: 6.1.2
+      uint8array-extras: 1.5.0
+      win-guid: 0.2.1
+    transitivePeerDependencies:
+      - supports-color
+
+  music-metadata@11.16.1:
+    dependencies:
+      "@borewit/text-codec": 0.2.3
+      "@tokenizer/token": 0.3.0
+      content-type: 2.1.0
+      debug: 4.4.3
+      file-type: 21.3.4
+      media-typer: 2.0.0
+      strtok3: 10.8.0
       token-types: 6.1.2
       uint8array-extras: 1.5.0
       win-guid: 0.2.1
@@ -26170,6 +26340,25 @@ snapshots:
       "@protobufjs/utf8": 1.1.1
       "@types/node": 22.19.13
       long: 5.3.2
+
+  protobufjs@7.6.6:
+    dependencies:
+      "@protobufjs/aspromise": 1.1.2
+      "@protobufjs/base64": 1.1.2
+      "@protobufjs/codegen": 2.0.5
+      "@protobufjs/eventemitter": 1.1.1
+      "@protobufjs/fetch": 1.1.1
+      "@protobufjs/float": 1.0.2
+      "@protobufjs/path": 1.1.2
+      "@protobufjs/pool": 1.1.0
+      "@protobufjs/utf8": 1.1.1
+      "@types/node": 22.19.13
+      long: 5.3.2
+
+  protococktail@2.1057788672.0:
+    dependencies:
+      long: 5.3.2
+      protobufjs: 7.6.6
 
   proxy-addr@2.0.7:
     dependencies:
@@ -27401,6 +27590,10 @@ snapshots:
   strnum@2.1.2: {}
 
   strtok3@10.3.4:
+    dependencies:
+      "@tokenizer/token": 0.3.0
+
+  strtok3@10.8.0:
     dependencies:
       "@tokenizer/token": 0.3.0
 

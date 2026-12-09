@@ -13,7 +13,7 @@
     "reset:whatsapp": "node scripts/reset-whatsapp-auth.mjs"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "6.7.21",
+    "@whiskeysockets/baileys": "7.1.1",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.6.1",
     "express": "^4.22.1",

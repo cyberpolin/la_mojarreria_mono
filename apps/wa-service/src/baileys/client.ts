@@ -6,6 +6,7 @@ import {
   useMultiFileAuthState,
   type AnyMessageContent,
   type BaileysEventMap,
+  type WAMessageKey,
   type WASocket,
   proto,
 } from "@whiskeysockets/baileys";
@@ -342,8 +343,10 @@ export class WhatsAppClient {
     socket.ev.on("message-receipt.update", (updates) => {
       this.handleMessageReceiptUpdate(updates);
     });
-    socket.ev.on("chats.phoneNumberShare", ({ lid, jid }) => {
-      const phone = phoneFromWhatsAppJid(jid);
+    // Baileys 7 reports phone number <-> LID pairs it learns here (this
+    // replaced the 6.x chats.phoneNumberShare event).
+    socket.ev.on("lid-mapping.update", ({ lid, pn }) => {
+      const phone = phoneFromWhatsAppJid(pn);
       if (phone) {
         this.phoneByLid.set(lid, phone);
       }
@@ -872,11 +875,19 @@ export class WhatsAppClient {
 
   private resolveGroupSenderPhone(
     message: proto.IWebMessageInfo & {
-      key: { senderPn?: string; participantPn?: string };
+      key: WAMessageKey & { senderPn?: string; participantPn?: string };
     },
   ) {
     const participant = message.key.participant ?? undefined;
+    // Baileys 7 puts the phone-number JID of a LID participant in
+    // participantAlt; senderPn/participantPn are the 6.x names.
+    const participantAlt = message.key.participantAlt?.endsWith(
+      "@s.whatsapp.net",
+    )
+      ? message.key.participantAlt
+      : undefined;
     return (
+      digitsFromWhatsAppId(participantAlt) ??
       digitsFromWhatsAppId(message.key.senderPn) ??
       digitsFromWhatsAppId(message.key.participantPn) ??
       digitsFromWhatsAppId(participant) ??
@@ -886,7 +897,7 @@ export class WhatsAppClient {
 
   private async handleIncomingMessage(
     message: proto.IWebMessageInfo & {
-      key: { senderPn?: string; participantPn?: string };
+      key: WAMessageKey & { senderPn?: string; participantPn?: string };
     },
   ): Promise<void> {
     const remoteJid = message.key.remoteJid;
@@ -905,17 +916,15 @@ export class WhatsAppClient {
     }
 
     const direction = message.key.fromMe ? "outbound" : "inbound";
-    const keyWithAlt = message.key as typeof message.key & {
-      remoteJidAlt?: string;
-    };
     const altJid =
-      typeof keyWithAlt.remoteJidAlt === "string"
-        ? keyWithAlt.remoteJidAlt
+      typeof message.key.remoteJidAlt === "string"
+        ? message.key.remoteJidAlt
         : undefined;
     const phone = isGroup
       ? remoteJid
       : direction === "outbound"
         ? (phoneFromWhatsAppJid(remoteJid) ??
+          phoneFromWhatsAppJid(altJid ?? "") ??
           (remoteJid ? (this.phoneByLid.get(remoteJid) ?? null) : null))
         : (firstDirectChatPhone(message.key.senderPn, altJid, remoteJid) ??
           (remoteJid ? (this.phoneByLid.get(remoteJid) ?? null) : null));
