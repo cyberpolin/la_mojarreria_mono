@@ -222,6 +222,11 @@ jobs:
             --exclude "node_modules" \
             --exclude ".git" \
             apps/wa-service/ /tmp/mojarreria-wa-service/
+          # The server installs with --frozen-lockfile in the app folder, where
+          # only a stale standalone lockfile existed. Ship one that matches
+          # this package.json so the server installs exactly these versions.
+          (cd /tmp/mojarreria-wa-service && pnpm install --lockfile-only --ignore-workspace)
+          test -f /tmp/mojarreria-wa-service/pnpm-lock.yaml
           find /tmp/mojarreria-wa-service -maxdepth 3 -type f \
             | sed 's#^/tmp/mojarreria-wa-service/##' \
             | sort \
