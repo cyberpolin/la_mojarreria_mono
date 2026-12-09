@@ -385,6 +385,42 @@ export type MenuItem = {
   updatedAt: string;
 };
 
+// Synced from the owner's browser; see services/deliveryOrders.ts.
+export type DeliveryOrderRecord = {
+  id: string;
+  workspaceId: string;
+  payment: "efectivo" | "transferencia";
+  kilometers: number;
+  mojarras: number;
+  empanadas: number;
+  extraKilometers: number;
+  delivery: number;
+  mojarraTotal: number;
+  empanadaTotal: number;
+  total: number;
+  latitude: number | null;
+  longitude: number | null;
+  customerPhone: string | null;
+  customerConversationId: string | null;
+  whatsappAccountId: string | null;
+  status: "open" | "closed";
+  dailyListedAt: string | null;
+  dayKey: string | null;
+  assignedDriver: {
+    phone: string;
+    name: string | null;
+    assignedAt: string;
+  } | null;
+  // Why the driver was given this order while already carrying another.
+  assignmentReason: string | null;
+  closedAt: string | null;
+  ownerAlertStepsSent: number[];
+  createdAt: string;
+  // Client clock; decides last-write-wins.
+  updatedAt: string;
+  serverUpdatedAt: string;
+};
+
 export type DailyExpense = {
   id: string;
   workspaceId: string;
@@ -475,6 +511,7 @@ export type Database = {
   dayCloses: DayClose[];
   dailyExpenses: DailyExpense[];
   menuItems: MenuItem[];
+  deliveryOrders: DeliveryOrderRecord[];
   attendancePunches: AttendancePunch[];
   auditLogs: AuditLog[];
   refreshTokens: Array<{

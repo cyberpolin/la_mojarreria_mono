@@ -37,8 +37,14 @@ let cachedAlertPreferences: {
 } | null = null;
 let alertPreferencesRequest: Promise<AlertPreferences> | null = null;
 
+// Synced orders show up on every device; only the one that raised the order
+// alerts the owner, so each alert goes out once.
+function alertableOrders() {
+  return listDeliveryOrders().filter((order) => order.createdHere !== false);
+}
+
 function hasDueOwnerAlert(now: number) {
-  return listDeliveryOrders().some((order) => {
+  return alertableOrders().some((order) => {
     if (orderStatus(order) !== "open") return false;
     const assignedAt = order.assignedDriver?.assignedAt;
     if (!assignedAt) return false;
@@ -115,7 +121,7 @@ export async function flushOverdueOwnerAlerts(now = Date.now()) {
   const template = preferences.template;
   if (phones.length === 0) return;
 
-  for (const order of listDeliveryOrders()) {
+  for (const order of alertableOrders()) {
     if (orderStatus(order) !== "open") continue;
     const assignedAt = order.assignedDriver?.assignedAt;
     if (!assignedAt) continue;

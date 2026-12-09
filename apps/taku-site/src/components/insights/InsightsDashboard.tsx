@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CalendarDays, FlaskConical } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -22,14 +22,16 @@ import {
   type WeekCloseRecord,
 } from "@/components/inbox/api";
 import { cx } from "@/components/inbox/helpers";
-import {
-  listDeliveryOrders,
-  orderStatus,
-} from "@/components/inbox/pendingOrders";
+import { orderStatus } from "@/components/inbox/pendingOrders";
+import { useDeliveryOrderSync } from "@/components/inbox/orderSync";
+import { useDeliveryOrders } from "@/components/inbox/useDeliveryOrders";
+import { ESTIMATED_DELIVERY_MINUTES } from "@/components/inbox/raiseOrder";
+import { deliveryIndicators } from "./deliveryIndicators";
 import { formatMxn } from "@/components/inbox/raiseOrder";
 import {
   buildInsightReport,
   money,
+  periodRange,
   todayDateKey,
   type InsightBucket,
   type InsightMovement,
@@ -41,12 +43,6 @@ const PERIODS: Array<{ id: PeriodKind; label: string }> = [
   { id: "7d", label: "7 dias" },
   { id: "30d", label: "30 dias" },
   { id: "12m", label: "12 meses" },
-];
-
-const MOCKS = [
-  { label: "Entregas a tiempo", value: "86%" },
-  { label: "Tiempo promedio de entrega", value: "34 min" },
-  { label: "Clientes que repiten", value: "28%" },
 ];
 
 const GRID = "#e2e8f0";
@@ -67,7 +63,11 @@ function mixWhite(hex: string, white = 0.6) {
   const value = Number.parseInt(hex.slice(1), 16);
   const mix = (channel: number) =>
     Math.round(channel * (1 - white) + 255 * white);
-  return `#${[mix((value >> 16) & 255), mix((value >> 8) & 255), mix(value & 255)]
+  return `#${[
+    mix((value >> 16) & 255),
+    mix((value >> 8) & 255),
+    mix(value & 255),
+  ]
     .map((channel) => channel.toString(16).padStart(2, "0"))
     .join("")}`;
 }
@@ -133,7 +133,8 @@ export function InsightsDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [openOrders, setOpenOrders] = useState<number | null>(null);
+  const orders = useDeliveryOrders();
+  useDeliveryOrderSync();
 
   useEffect(() => {
     if (!isLoading) {
@@ -143,13 +144,6 @@ export function InsightsDashboard() {
     const timer = window.setTimeout(() => setShowLoading(true), 200);
     return () => window.clearTimeout(timer);
   }, [isLoading]);
-
-  useEffect(() => {
-    setOpenOrders(
-      listDeliveryOrders().filter((order) => orderStatus(order) === "open")
-        .length,
-    );
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -184,6 +178,14 @@ export function InsightsDashboard() {
       cancelled = true;
     };
   }, []);
+
+  const openOrders = orders.filter(
+    (order) => orderStatus(order) === "open",
+  ).length;
+  const indicators = useMemo(
+    () => deliveryIndicators(orders, periodRange(period, todayDateKey())),
+    [orders, period],
+  );
 
   const report = useMemo(() => {
     if (!days || !weeks || !expenses) return null;
@@ -231,12 +233,10 @@ export function InsightsDashboard() {
         })}
       </div>
 
-      {openOrders == null ? null : (
-        <p className="text-sm text-slate-600">
-          Pedidos abiertos en este navegador: {openOrders}. El historico sale
-          de los cierres de caja.
-        </p>
-      )}
+      <p className="text-sm text-slate-600">
+        Pedidos en curso: {openOrders}. Ventas e ingresos salen de los cierres
+        de caja; los indicadores de entrega, de los pedidos.
+      </p>
 
       {isLoading && !report ? (
         <div
@@ -290,24 +290,39 @@ export function InsightsDashboard() {
             />
           </section>
 
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {MOCKS.map((item) => (
-              <article
-                key={item.label}
-                className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <p className="text-xs text-slate-600">{item.label}</p>
-                  <FlaskConical
-                    className="size-4 shrink-0 text-slate-600"
-                    aria-label="Dato simulado"
-                  />
-                </div>
-                <p className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
-                  {item.value}
-                </p>
-              </article>
-            ))}
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <Kpi
+              label="Entregas a tiempo"
+              value={
+                indicators.onTimePercent == null
+                  ? "Sin entregas"
+                  : `${indicators.onTimePercent}%`
+              }
+              delta={`${indicators.delivered} entregas cerradas · meta ${ESTIMATED_DELIVERY_MINUTES} min`}
+            />
+            <Kpi
+              label="Tiempo promedio de entrega"
+              value={
+                indicators.averageMinutes == null
+                  ? "Sin entregas"
+                  : `${indicators.averageMinutes} min`
+              }
+              delta="De asignado a cerrado"
+            />
+            <Kpi
+              label="Clientes que repiten"
+              value={
+                indicators.repeatPercent == null
+                  ? "Sin pedidos"
+                  : `${indicators.repeatPercent}%`
+              }
+              delta={`De ${indicators.customers} ${indicators.customers === 1 ? "cliente" : "clientes"} en el periodo`}
+            />
+            <Kpi
+              label="Pedidos dobles"
+              value={String(indicators.doubleAssignments)}
+              delta="Asignados a un repartidor con otro en curso"
+            />
           </section>
 
           <ChartCard title="Ingresos y gastos">

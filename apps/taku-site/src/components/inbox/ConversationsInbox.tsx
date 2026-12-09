@@ -42,6 +42,7 @@ import type {
   InboxWhatsAppAccount,
 } from "./types";
 import { useInboxRealtime } from "./useInboxRealtime";
+import { useDeliveryOrderSync } from "./orderSync";
 import { useOverdueOwnerAlerts } from "./useOverdueOwnerAlerts";
 import { DailyCashCloseGate } from "./DailyCashCloseGate";
 import { WeeklyReportGate } from "./WeeklyReportGate";
@@ -92,6 +93,7 @@ export function ConversationsInbox({
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [dailyOrdersOpen, setDailyOrdersOpen] = useState(false);
   useOverdueOwnerAlerts();
+  useDeliveryOrderSync();
 
   const selectedIdRef = useRef(conversationId);
   const queryRef = useRef({ filter, search, accountId });

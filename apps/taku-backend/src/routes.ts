@@ -121,6 +121,11 @@ import {
   createMercadoPagoCardPayment,
   MercadoPagoRequestError,
 } from "./services/mercadoPagoClient.js";
+import {
+  deliveryOrderView,
+  mergeDeliveryOrder,
+  readDeliveryOrderInput,
+} from "./services/deliveryOrders.js";
 import { resolveGoogleMapsLink } from "./services/googleMapsSearch.js";
 import { whatsappClient } from "./services/whatsappClient.js";
 import {
@@ -8435,6 +8440,78 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         metadata: { date: item.date, amountCents: item.amountCents },
       });
       ok(res, { id: item.id });
+    }),
+  );
+
+  // Delivery orders are written in the browser first and synced here.
+  // `since` returns only orders the server stored after that instant.
+  router.get(
+    "/delivery-orders",
+    requireRole(allRoles),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const since = readOptionalString(req.query.since);
+      if (since && Number.isNaN(Date.parse(since))) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "since debe ser una fecha ISO.",
+        });
+      }
+      const database = await store.read();
+      const rows = database.deliveryOrders
+        .filter(
+          (item) =>
+            item.workspaceId === context.workspace.id &&
+            (!since || item.serverUpdatedAt > new Date(since).toISOString()),
+        )
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+        .map(deliveryOrderView);
+      ok(res, { items: rows, serverTime: now() });
+    }),
+  );
+
+  router.put(
+    "/delivery-orders/:id",
+    requireRole(allRoles),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const orderId = requireString(req.params.id, "id");
+      const parsed = readDeliveryOrderInput(req.body, {
+        id: orderId,
+        workspaceId: context.workspace.id,
+        serverNow: now(),
+      });
+      if (!parsed.ok) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: parsed.message,
+        });
+      }
+      const result = await store.update((database) => {
+        const index = database.deliveryOrders.findIndex(
+          (item) => item.id === orderId,
+        );
+        const existing = index >= 0 ? database.deliveryOrders[index] : null;
+        if (existing && existing.workspaceId !== context.workspace.id) {
+          throw new ApiError({
+            status: 409,
+            code: "CONFLICT",
+            message: "Ese pedido pertenece a otro negocio.",
+          });
+        }
+        const merged = mergeDeliveryOrder(existing ?? null, parsed.order);
+        if (merged.applied) {
+          if (index >= 0) database.deliveryOrders[index] = merged.order;
+          else database.deliveryOrders.push(merged.order);
+        }
+        return merged;
+      });
+      ok(res, {
+        order: deliveryOrderView(result.order),
+        applied: result.applied,
+      });
     }),
   );
 

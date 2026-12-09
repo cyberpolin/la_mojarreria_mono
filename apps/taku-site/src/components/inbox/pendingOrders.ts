@@ -1,8 +1,12 @@
+import { getWorkspaceSession } from "../../lib/auth";
 import { digitsPhone } from "./helpers";
+import { enqueueOrderSync } from "./orderOutbox";
 import type { RaiseOrderTotals } from "./raiseOrder";
 
 export const ORDERS_STORAGE_KEY = "MOJARRERIA_TAKU_DELIVERY_ORDERS";
-export const ORDERS_STORAGE_VERSION = 3;
+// v4 adds workspaceId, updatedAt, closedAt, assignmentReason, createdHere.
+// Older items stay readable; the sync layer fills those fields in.
+export const ORDERS_STORAGE_VERSION = 4;
 export const ORDER_TIME_ZONE = "America/Mexico_City";
 export const ORDERS_CHANGED_EVENT = "mojarreria-orders-changed";
 
@@ -27,6 +31,15 @@ export type DeliveryOrder = RaiseOrderTotals & {
     assignedAt: string;
   } | null;
   ownerAlertStepsSent?: number[] | null;
+  workspaceId?: string | null;
+  // Client clock of the last local change; last write wins on sync.
+  updatedAt?: string | null;
+  closedAt?: string | null;
+  // Why this driver got the order while already carrying another one.
+  assignmentReason?: string | null;
+  // Local only. False for orders that came from another device, so only the
+  // device that raised an order sends its overdue alerts.
+  createdHere?: boolean;
 };
 
 type OrdersPayload = {
@@ -36,6 +49,10 @@ type OrdersPayload = {
 
 function canUseStorage() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
+}
+
+export function currentOrdersWorkspaceId() {
+  return getWorkspaceSession()?.currentWorkspace.id ?? null;
 }
 
 export function todayOrderKey(now = new Date()) {
@@ -75,8 +92,51 @@ function writePayload(items: DeliveryOrder[]) {
   window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
 }
 
-export function listDeliveryOrders() {
+// Every stored order, any workspace. Writes go through this so switching
+// workspace never drops another workspace's orders.
+export function readAllDeliveryOrders() {
   return readPayload().items;
+}
+
+// Replaces the stored list without queueing a sync (used by the sync layer).
+export function writeAllDeliveryOrders(items: DeliveryOrder[]) {
+  writePayload(items);
+}
+
+// Stamps the changed orders, saves them locally, then queues them for sync.
+function commitOrders(changed: DeliveryOrder[]) {
+  const stamp = new Date().toISOString();
+  const workspaceId = currentOrdersWorkspaceId();
+  const stamped = changed.map((order) => ({
+    ...order,
+    workspaceId: order.workspaceId ?? workspaceId,
+    updatedAt: stamp,
+  }));
+  const byId = new Map(stamped.map((order) => [order.id, order]));
+  const existing = readAllDeliveryOrders();
+  const kept = existing.map((order) => byId.get(order.id) ?? order);
+  const added = stamped.filter(
+    (order) => !existing.some((item) => item.id === order.id),
+  );
+  writePayload([...added, ...kept]);
+  enqueueOrderSync(stamped.map((order) => order.id));
+  return stamped;
+}
+
+export function isOrderInWorkspace(
+  order: DeliveryOrder,
+  workspaceId: string | null,
+) {
+  return (
+    !workspaceId || !order.workspaceId || order.workspaceId === workspaceId
+  );
+}
+
+export function listDeliveryOrders() {
+  const workspaceId = currentOrdersWorkspaceId();
+  return readAllDeliveryOrders().filter((order) =>
+    isOrderInWorkspace(order, workspaceId),
+  );
 }
 
 export function listTodayOrders(now = new Date()) {
@@ -116,37 +176,48 @@ export function savePendingOrder(input: {
     dailyListedAt: null,
     dayKey: null,
     assignedDriver: null,
+    createdHere: true,
   };
-  writePayload([order, ...listDeliveryOrders()]);
-  return order;
+  return commitOrders([order])[0] as DeliveryOrder;
 }
 
 function replaceOrder(order: DeliveryOrder) {
-  writePayload(
-    listDeliveryOrders().map((item) => (item.id === order.id ? order : item)),
-  );
-  return order;
+  return commitOrders([order])[0] as DeliveryOrder;
 }
 
-export function assignLatestOrder(driver: {
-  phone: string;
-  name?: string | null;
-}) {
-  const items = listDeliveryOrders();
-  const index = items.findIndex((item) => !item.assignedDriver);
-  if (index < 0) return null;
-  const assigned: DeliveryOrder = {
-    ...items[index],
+// Open orders already assigned to this driver (phones compared by their last
+// 10 digits, so country code and the mobile "1" do not matter).
+export function driverOpenOrders(
+  orders: readonly DeliveryOrder[],
+  driverPhone: string,
+) {
+  const key = digitsPhone(driverPhone).slice(-10);
+  if (key.length < 10) return [];
+  return orders.filter(
+    (order) =>
+      orderStatus(order) === "open" &&
+      digitsPhone(order.assignedDriver?.phone ?? "").slice(-10) === key,
+  );
+}
+
+export function assignLatestOrder(
+  driver: {
+    phone: string;
+    name?: string | null;
+  },
+  reason?: string | null,
+) {
+  const target = listDeliveryOrders().find((item) => !item.assignedDriver);
+  if (!target) return null;
+  return replaceOrder({
+    ...target,
     assignedDriver: {
       phone: driver.phone,
       name: driver.name?.trim() || null,
       assignedAt: new Date().toISOString(),
     },
-  };
-  const next = [...items];
-  next[index] = assigned;
-  writePayload(next);
-  return assigned;
+    assignmentReason: reason?.trim() || null,
+  });
 }
 
 export function orderStatus(order: DeliveryOrder): DeliveryOrderStatus {
@@ -193,6 +264,7 @@ export function closeDeliveryOrder(orderId: string) {
   return replaceOrder({
     ...current,
     status: "closed",
+    closedAt: current.closedAt ?? new Date().toISOString(),
   });
 }
 

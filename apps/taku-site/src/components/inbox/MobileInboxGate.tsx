@@ -15,6 +15,7 @@ import { MobileAccountPicker } from "./MobileAccountPicker";
 import { MobileConversation } from "./MobileConversation";
 import { MobileConversationList } from "./MobileConversationList";
 import { MobileAuthGate, MobilePhoneFrame } from "./mobile-shell";
+import { useDeliveryOrderSync } from "./orderSync";
 import { useOverdueOwnerAlerts } from "./useOverdueOwnerAlerts";
 import { ChecadorFab } from "./ChecadorFab";
 import { ChecadorGate } from "./ChecadorGate";
@@ -127,6 +128,7 @@ export function MobileInboxApp() {
   const { needsAuth, loading, error, accounts, fromApp } =
     useAssignedAccounts();
   useOverdueOwnerAlerts();
+  useDeliveryOrderSync();
 
   if (needsAuth && !fromApp) {
     return (

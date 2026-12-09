@@ -268,6 +268,15 @@ export function OrderDetailPanel({
                 value={formatDate(order.assignedDriver.assignedAt)}
               />
             ) : null}
+            {order.assignmentReason ? (
+              <Row
+                label="Motivo de doble pedido"
+                value={order.assignmentReason}
+              />
+            ) : null}
+            {order.closedAt ? (
+              <Row label="Cerrado" value={formatDate(order.closedAt)} />
+            ) : null}
           </dl>
           {href ? (
             <div className="px-4 py-4">

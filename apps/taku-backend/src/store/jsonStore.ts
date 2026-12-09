@@ -41,6 +41,7 @@ import type {
   Conversation,
   CustomerLocation,
   DailyExpense,
+  DeliveryOrderRecord,
   MenuItem,
   Database,
   Membership,
@@ -93,6 +94,7 @@ function createEmptyDatabase(): Database {
     dayCloses: [],
     dailyExpenses: [],
     menuItems: [],
+    deliveryOrders: [],
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],
@@ -137,6 +139,7 @@ function ensureDatabaseCollections(database: Database) {
     item.imagePublicId ??= null;
     item.imageUrl ??= null;
   }
+  target.deliveryOrders ??= [];
   target.attendancePunches ??= [];
   for (const account of target.whatsappAccounts) {
     account.timeClockEnabled ??= false;
@@ -821,10 +824,104 @@ function createTestSeed(): Database {
       },
     ] as DailyExpense[],
     menuItems: [] as MenuItem[],
+    deliveryOrders: createDemoDeliveryOrders(workspace.id, timestamp),
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],
   };
+}
+
+// Three closed deliveries (one late, one repeat customer) and one in
+// progress, so the insights indicators have data in dev.
+function createDemoDeliveryOrders(
+  workspaceId: string,
+  timestamp: string,
+): DeliveryOrderRecord[] {
+  const order = (params: {
+    id: string;
+    customerPhone: string;
+    createdMinutesAgo: number;
+    deliveryMinutes: number | null;
+    driverPhone: string;
+    driverName: string;
+    assignmentReason?: string;
+  }): DeliveryOrderRecord => {
+    const createdAt = minutesAgo(timestamp, params.createdMinutesAgo);
+    const assignedAt = minutesAgo(timestamp, params.createdMinutesAgo - 5);
+    const closedAt =
+      params.deliveryMinutes == null
+        ? null
+        : new Date(
+            Date.parse(assignedAt) + params.deliveryMinutes * 60_000,
+          ).toISOString();
+    return {
+      id: params.id,
+      workspaceId,
+      payment: "efectivo",
+      kilometers: 3,
+      mojarras: 2,
+      empanadas: 1,
+      extraKilometers: 0,
+      delivery: 40,
+      mojarraTotal: 300,
+      empanadaTotal: 100,
+      total: 440,
+      latitude: null,
+      longitude: null,
+      customerPhone: params.customerPhone,
+      customerConversationId: null,
+      whatsappAccountId: null,
+      status: closedAt ? "closed" : "open",
+      dailyListedAt: assignedAt,
+      dayKey: assignedAt.slice(0, 10),
+      assignedDriver: {
+        phone: params.driverPhone,
+        name: params.driverName,
+        assignedAt,
+      },
+      assignmentReason: params.assignmentReason ?? null,
+      closedAt,
+      ownerAlertStepsSent: [],
+      createdAt,
+      updatedAt: closedAt ?? assignedAt,
+      serverUpdatedAt: timestamp,
+    };
+  };
+  return [
+    order({
+      id: "demo_order_1",
+      customerPhone: "5219931110001",
+      createdMinutesAgo: 300,
+      deliveryMinutes: 32,
+      driverPhone: "5219932220001",
+      driverName: "Repartidor Uno",
+    }),
+    order({
+      id: "demo_order_2",
+      customerPhone: "5219931110002",
+      createdMinutesAgo: 240,
+      deliveryMinutes: 55,
+      driverPhone: "5219932220002",
+      driverName: "Repartidor Dos",
+    }),
+    order({
+      id: "demo_order_3",
+      customerPhone: "5219931110001",
+      createdMinutesAgo: 120,
+      deliveryMinutes: 28,
+      driverPhone: "5219932220001",
+      driverName: "Repartidor Uno",
+    }),
+    order({
+      id: "demo_order_4",
+      customerPhone: "5219931110003",
+      createdMinutesAgo: 20,
+      deliveryMinutes: null,
+      driverPhone: "5219932220001",
+      driverName: "Repartidor Uno",
+      assignmentReason: "Misma colonia que el pedido anterior",
+    }),
+  ];
 }
 
 function addMissingById<T extends { id: string }>(target: T[], fixtures: T[]) {
@@ -962,6 +1059,8 @@ function ensureTestData(database: Database) {
     addMissingById(database.preferences, testSeed.preferences) || changed;
   changed =
     addMissingById(database.dailyExpenses, testSeed.dailyExpenses) || changed;
+  changed =
+    addMissingById(database.deliveryOrders, testSeed.deliveryOrders) || changed;
   return changed;
 }
 

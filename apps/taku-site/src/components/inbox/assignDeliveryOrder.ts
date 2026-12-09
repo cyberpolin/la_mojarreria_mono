@@ -15,6 +15,9 @@ import {
 import {
   addOrderToToday,
   assignLatestOrder,
+  driverOpenOrders,
+  latestUnassignedOrder,
+  listDeliveryOrders,
   type DeliveryOrder,
 } from "./pendingOrders";
 import {
@@ -114,30 +117,66 @@ export async function sendAssignmentNotifications(order: DeliveryOrder) {
   return addOrderToToday(order.id) ?? order;
 }
 
+export type OrderAssignmentResult =
+  | { ok: true; needsReason: false; error: null; order: DeliveryOrder }
+  | {
+      ok: false;
+      needsReason: false;
+      error: string;
+      order: DeliveryOrder | null;
+    }
+  // The driver already carries open orders: ask why before assigning.
+  | {
+      ok: false;
+      needsReason: true;
+      openOrders: number;
+      error: null;
+      order: null;
+    };
+
 export async function completeOrderAssignment(params: {
   driverPhone: string;
   driverName?: string | null;
-}) {
-  const assigned = assignLatestOrder({
-    phone: params.driverPhone,
-    name: params.driverName,
-  });
+  reason?: string | null;
+}): Promise<OrderAssignmentResult> {
+  const reason = params.reason?.trim() || null;
+  if (!reason && latestUnassignedOrder()) {
+    const busy = driverOpenOrders(listDeliveryOrders(), params.driverPhone);
+    if (busy.length) {
+      return {
+        ok: false,
+        needsReason: true,
+        openOrders: busy.length,
+        error: null,
+        order: null,
+      };
+    }
+  }
+  const assigned = assignLatestOrder(
+    {
+      phone: params.driverPhone,
+      name: params.driverName,
+    },
+    reason,
+  );
   if (assigned?.assignedDriver?.phone) {
     rememberDriverPhone(assigned.assignedDriver.phone);
   }
   if (!assigned) {
     return {
-      ok: false as const,
+      ok: false,
+      needsReason: false,
       error: "No hay un pedido pendiente para asignar.",
       order: null,
     };
   }
   try {
     const listed = await sendAssignmentNotifications(assigned);
-    return { ok: true as const, error: null, order: listed };
+    return { ok: true, needsReason: false, error: null, order: listed };
   } catch (caught) {
     return {
-      ok: false as const,
+      ok: false,
+      needsReason: false,
       error:
         caught instanceof Error
           ? caught.message

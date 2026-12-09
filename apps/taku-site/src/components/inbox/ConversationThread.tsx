@@ -24,6 +24,7 @@ import {
 } from "./LocationMessageCard";
 import { MotoIcon } from "./ConversationAvatar";
 import { AssignOrderSheet } from "./AssignOrderSheet";
+import { BusyDriverSheet, type BusyDriverPrompt } from "./BusyDriverSheet";
 import {
   isDriverInList,
   useDriversTestPhone,
@@ -191,6 +192,7 @@ export function ConversationThread({
   const [assignedOrder, setAssignedOrder] = useState<DeliveryOrder | null>(
     null,
   );
+  const [busyPrompt, setBusyPrompt] = useState<BusyDriverPrompt | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [customerNotified, setCustomerNotified] = useState(false);
   const driverPhones = useKnownDriverPhones();
@@ -209,19 +211,32 @@ export function ConversationThread({
       );
       return;
     }
-    const result = await completeOrderAssignment({
+    await assignDriver({
       driverPhone: phone,
-      driverName: message.senderName ?? conversation?.contact?.name,
+      driverName: message.senderName ?? conversation?.contact?.name ?? null,
     });
+  }
+
+  async function assignDriver(
+    driver: { driverPhone: string; driverName: string | null },
+    reason?: string,
+  ) {
+    const result = await completeOrderAssignment({ ...driver, reason });
+    if (result.needsReason) {
+      setBusyPrompt({ ...driver, openOrders: result.openOrders });
+      return null;
+    }
+    setBusyPrompt(null);
     if (!result.ok) {
       setAssignError(result.error);
       setCustomerNotified(false);
       if (result.order) setAssignedOrder(result.order);
-      return;
+      return null;
     }
     setAssignError(null);
     setCustomerNotified(true);
     setAssignedOrder(result.order);
+    return null;
   }
 
   useEffect(() => {
@@ -405,6 +420,21 @@ export function ConversationThread({
               : []),
           ]}
           onClose={() => setMenuMessage(null)}
+        />
+      ) : null}
+      {busyPrompt ? (
+        <BusyDriverSheet
+          prompt={busyPrompt}
+          onConfirm={(reason) =>
+            assignDriver(
+              {
+                driverPhone: busyPrompt.driverPhone,
+                driverName: busyPrompt.driverName,
+              },
+              reason,
+            )
+          }
+          onCancel={() => setBusyPrompt(null)}
         />
       ) : null}
       {assignedOrder ? (
