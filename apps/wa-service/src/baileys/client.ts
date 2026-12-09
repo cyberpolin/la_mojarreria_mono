@@ -257,7 +257,10 @@ export class WhatsAppClient {
         markOnlineOnConnect: false,
         retryRequestDelayMs: 500,
         maxMsgRetryCount: 5,
-        shouldSyncHistoryMessage: () => false,
+        // Keep Baileys' default history policy (everything but FULL). Turning
+        // all of it off hides the initial LID mappings, which Baileys 7 warns
+        // causes session errors. We only act on new "notify" messages, so
+        // synced history is never answered.
         getMessage: async (key) =>
           key.id ? this.loadRememberedMessage(key.id) : undefined,
       });
