@@ -469,6 +469,10 @@ jobs:
             else
               $PNPM_CMD install --prod=false --no-frozen-lockfile
             fi
+            # An unchanged lockfile leaves native modules (better-sqlite3)
+            # built for whatever Node installed them last; rebuild them for
+            # the Node this deploy runs, or the app crashes on load.
+            $PNPM_CMD rebuild
 
             $PNPM_CMD exec tsc --version
             $PNPM_CMD list --depth 0 || true
