@@ -18,6 +18,11 @@ import type {
   InboxWhatsAppAccount,
 } from "./types";
 import type { WeAreOpenResult } from "./WeAreOpenResultSheet";
+import {
+  orderDestinationsFor,
+  resolveOrderDestinations,
+  type ResolvedOrderDestinations,
+} from "./orderDestinations";
 
 const MESSAGE_PAGE_SIZE = 50;
 
@@ -233,30 +238,23 @@ export async function fetchPinnedGroupConversation(accountId?: string) {
   );
 }
 
-// Every conversation that should receive a new order. In production that is
-// each configured group and driver; in test mode, the single test destination.
-export async function fetchOrderDestinationConversations(accountId?: string) {
+// Every conversation that should receive a new order, plus the configured
+// destinations that could not be found. Only when nothing is configured does
+// it fall back to the pinned drivers group.
+export async function fetchOrderDestinationConversations(
+  accountId?: string,
+): Promise<ResolvedOrderDestinations<InboxConversation>> {
   const preferences = await fetchDriversPreferences();
-  if (preferences.mode !== "prod" || preferences.prodDestinations.length < 2) {
-    const single = await fetchPinnedGroupConversation(accountId);
-    return single ? [single] : [];
+  const destinations = orderDestinationsFor(preferences);
+  if (!destinations.length) {
+    const pinned = await fetchPinnedGroupConversation(accountId);
+    return { conversations: pinned ? [pinned] : [], missing: [] };
   }
-  const conversations: InboxConversation[] = [];
-  for (const destination of preferences.prodDestinations) {
-    const isGroup = destination.toLowerCase().endsWith("@g.us");
-    const existing = await fetchConversationByPhone(destination, accountId);
-    if (existing) {
-      conversations.push(existing);
-    } else if (!isGroup && accountId && accountId !== "all") {
-      conversations.push(
-        await createConversation({
-          phoneNumber: destination,
-          whatsappAccountId: accountId,
-        }),
-      );
-    }
-  }
-  return conversations;
+  return resolveOrderDestinations(destinations, accountId, {
+    find: fetchConversationByPhone,
+    createDirect: (phoneNumber, whatsappAccountId) =>
+      createConversation({ phoneNumber, whatsappAccountId }),
+  });
 }
 
 export async function fetchConversation(conversationId: string) {

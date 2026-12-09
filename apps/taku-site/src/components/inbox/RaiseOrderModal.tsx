@@ -27,6 +27,7 @@ import {
   parseQuantity,
   raiseOrderTotals,
 } from "./raiseOrder";
+import { missingDestinationLabel } from "./orderDestinations";
 import { savePendingOrder } from "./pendingOrders";
 import type { InboxConversation } from "./types";
 import type { DriversGroupMode } from "./helpers";
@@ -191,7 +192,11 @@ export function RaiseOrderModal({
 
   // Sends to every destination even if one fails, then reports the ones that
   // did not get the order.
-  async function sendToAllDestinations(destinations: InboxConversation[]) {
+  // Destinations that were configured but not found count as failed too.
+  async function sendToAllDestinations(
+    destinations: InboxConversation[],
+    missing: string[],
+  ) {
     const results = await Promise.allSettled(
       destinations.map((item) =>
         sendConversationMessage(item.id, driversMessage),
@@ -200,24 +205,27 @@ export function RaiseOrderModal({
     const failed = destinations.filter(
       (_, index) => results[index]?.status === "rejected",
     );
-    if (failed.length === destinations.length) {
+    if (failed.length === destinations.length && !missing.length) {
       const first = results.find((item) => item.status === "rejected");
       throw first?.status === "rejected" && first.reason instanceof Error
         ? first.reason
         : new Error("No se pudo avisar a los repartidores.");
     }
+    const unreached = [
+      ...failed.map(
+        (item) =>
+          item.contact?.name?.trim() ||
+          item.contact?.phoneNumber ||
+          "un destino",
+      ),
+      ...missing.map(missingDestinationLabel),
+    ];
+    if (failed.length === destinations.length) {
+      throw new Error(`No se pudo avisar a: ${unreached.join(", ")}.`);
+    }
     setStep("done");
     setError(
-      failed.length
-        ? `No se pudo avisar a: ${failed
-            .map(
-              (item) =>
-                item.contact?.name?.trim() ||
-                item.contact?.phoneNumber ||
-                "un destino",
-            )
-            .join(", ")}.`
-        : null,
+      unreached.length ? `No se pudo avisar a: ${unreached.join(", ")}.` : null,
     );
   }
 
@@ -283,15 +291,14 @@ export function RaiseOrderModal({
       whatsappAccountId: account?.id,
     });
     try {
-      const destinations = await fetchOrderDestinationConversations(
-        account?.id,
-      );
-      if (!destinations.length) {
+      const { conversations, missing } =
+        await fetchOrderDestinationConversations(account?.id);
+      if (!conversations.length && !missing.length) {
         setStep("missing-group");
         setGroupPickerOpen(true);
         return;
       }
-      await sendToAllDestinations(destinations);
+      await sendToAllDestinations(conversations, missing);
     } catch (caught) {
       setError(
         caught instanceof Error
