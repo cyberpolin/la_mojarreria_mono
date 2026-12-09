@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repo root:  docker build -f apps/wa-service/Dockerfile .
-ARG NODE_VERSION=20.19.4
+ARG NODE_VERSION=22.23.5
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true NEXT_TELEMETRY_DISABLED=1

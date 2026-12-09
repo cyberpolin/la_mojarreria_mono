@@ -48,7 +48,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 20.19.4
+          node-version-file: apps/wa-service/.nvmrc
 
       - name: Resolve CloudCluster deploy env
         id: cloudcluster
@@ -246,6 +246,7 @@ jobs:
           cp scripts/ensure-taku-service-certs.sh /tmp/taku-wa-service-infra/scripts/ensure-taku-service-certs.sh
           cp scripts/enable-taku-nginx-sites.sh /tmp/taku-wa-service-infra/scripts/enable-taku-nginx-sites.sh
           cp scripts/taku-flow-logs.sh /tmp/taku-wa-service-infra/scripts/taku-flow-logs.sh
+          cp scripts/ensure-node.sh /tmp/taku-wa-service-infra/scripts/ensure-node.sh
           chmod +x /tmp/taku-wa-service-infra/scripts/*.sh
           tar -czf taku-wa-service-infra.tar.gz -C /tmp taku-wa-service-infra
           ls -lh taku-wa-service-infra.tar.gz
@@ -434,6 +435,14 @@ jobs:
               nvm install "$NODE_VERSION"
               nvm use "$NODE_VERSION"
             fi
+
+            # wa-service runs on the Node in .nvmrc, installed for this user
+            # (no sudo) and handed to PM2 as the app's interpreter; the
+            # server's system Node and the other PM2 apps are untouched.
+            # Install and build use it too, so native modules match.
+            WA_NODE_BIN="$(/tmp/taku-wa-service-infra/scripts/ensure-node.sh "$(cat .nvmrc)")"
+            export WA_NODE_BIN
+            export PATH="$(dirname "$WA_NODE_BIN"):$PATH"
 
             node --version
 
