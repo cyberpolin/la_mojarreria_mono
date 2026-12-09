@@ -1,5 +1,22 @@
+import Database from "better-sqlite3";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { SESSION_DB_FILE } from "../baileys/authState.js";
+
+// Creds row written by Baileys' useSqliteAuthState.
+const SQLITE_CREDS_KEY = "__creds__";
+
+function readSqliteCreds(dbPath: string): string | null {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    const row = db
+      .prepare("SELECT value FROM creds WHERE key = ?")
+      .get(SQLITE_CREDS_KEY) as { value: string } | undefined;
+    return row?.value ?? null;
+  } finally {
+    db.close();
+  }
+}
 
 function getCredsMeId(value: unknown): string | null {
   if (!value || typeof value !== "object") {
@@ -25,8 +42,17 @@ export async function getAuthHealth(authDir: string) {
       stat(authDir).catch(() => null),
       readdir(authDir).catch(() => [] as string[]),
     ]);
-    const credsFileStat = await stat(credsPath).catch(() => null);
-    const rawCreds = credsFileStat ? await readFile(credsPath, "utf8") : null;
+    const sessionDbStat = await stat(join(authDir, SESSION_DB_FILE)).catch(
+      () => null,
+    );
+    const credsFileStat = sessionDbStat
+      ? null
+      : await stat(credsPath).catch(() => null);
+    const rawCreds = sessionDbStat
+      ? readSqliteCreds(join(authDir, SESSION_DB_FILE))
+      : credsFileStat
+        ? await readFile(credsPath, "utf8")
+        : null;
     const creds = rawCreds ? (JSON.parse(rawCreds) as unknown) : null;
     const pairedJid = getCredsMeId(creds);
 
@@ -34,8 +60,10 @@ export async function getAuthHealth(authDir: string) {
       authDir,
       authDirExists: authDirStat?.isDirectory() ?? false,
       authFileCount: files.length,
-      credsFileExists: credsFileStat?.isFile() ?? false,
-      credsFileBytes: credsFileStat?.size ?? 0,
+      store: sessionDbStat ? "sqlite" : credsFileStat ? "multi-file" : "none",
+      // Kept for existing callers: true when saved creds exist in either store.
+      credsFileExists: rawCreds !== null,
+      credsFileBytes: rawCreds?.length ?? 0,
       hasPairedAccount: pairedJid !== null,
       pairedAccount: pairedJid,
     };
@@ -44,6 +72,7 @@ export async function getAuthHealth(authDir: string) {
       authDir,
       authDirExists: false,
       authFileCount: 0,
+      store: "none",
       credsFileExists: false,
       credsFileBytes: 0,
       hasPairedAccount: false,

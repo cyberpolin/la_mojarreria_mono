@@ -3,7 +3,6 @@ import {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   makeWASocket,
-  useMultiFileAuthState,
   type AnyMessageContent,
   type BaileysEventMap,
   type WAMessageKey,
@@ -29,6 +28,7 @@ import { activateDummyRegistry } from "../services/dummyRegistryApi.js";
 import { recordInboundContact } from "../services/inboundContactStore.js";
 import { recordDebugLog } from "../services/debugLogStore.js";
 import { recordReceivedMessageLog } from "../services/receivedMessageLogStore.js";
+import { openSessionAuthState, type SessionAuthState } from "./authState.js";
 import {
   openMessageRetryStore,
   type MessageRetryStore,
@@ -191,6 +191,8 @@ export class WhatsAppClient {
   private pairedPhone: string | null = null;
   private phoneByLid = new Map<string, string>();
   private retryStore: MessageRetryStore | null = null;
+  // Opened once and reused across reconnects; closed on shutdown/reset.
+  private authState: SessionAuthState | null = null;
   private lockAcquired = false;
   private saveChain: Promise<void> = Promise.resolve();
   private saveCreds: (() => Promise<void>) | null = null;
@@ -236,9 +238,11 @@ export class WhatsAppClient {
 
     let socket: WASocket;
     try {
-      const { state, saveCreds } = await useMultiFileAuthState(
+      this.authState ??= await openSessionAuthState(
         this.config.whatsappAuthDir,
+        this.logger,
       );
+      const { state, saveCreds } = this.authState;
       this.pairedPhone =
         phoneFromWhatsAppJid(state.creds.me?.id ?? "") ?? this.pairedPhone;
       this.saveCreds = saveCreds;
@@ -402,6 +406,8 @@ export class WhatsAppClient {
 
     await this.releaseLock();
     this.closeRetryStore();
+    this.authState?.close();
+    this.authState = null;
     this.latestQr = null;
     this.connectionStatus = "close";
     this.updateServiceState("INACTIVE", "stopped");
