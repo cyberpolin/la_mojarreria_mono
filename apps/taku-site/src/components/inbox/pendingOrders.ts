@@ -4,7 +4,7 @@ import { enqueueOrderSync } from "./orderOutbox";
 import type { RaiseOrderTotals } from "./raiseOrder";
 
 export const ORDERS_STORAGE_KEY = "MOJARRERIA_TAKU_DELIVERY_ORDERS";
-// v4 adds workspaceId, updatedAt, closedAt, assignmentReason, createdHere.
+// v4 adds workspaceId, updatedAt, closedAt, assignmentReason.
 // Older items stay readable; the sync layer fills those fields in.
 export const ORDERS_STORAGE_VERSION = 4;
 export const ORDER_TIME_ZONE = "America/Mexico_City";
@@ -37,9 +37,6 @@ export type DeliveryOrder = RaiseOrderTotals & {
   closedAt?: string | null;
   // Why this driver got the order while already carrying another one.
   assignmentReason?: string | null;
-  // Local only. False for orders that came from another device, so only the
-  // device that raised an order sends its overdue alerts.
-  createdHere?: boolean;
 };
 
 type OrdersPayload = {
@@ -176,7 +173,6 @@ export function savePendingOrder(input: {
     dailyListedAt: null,
     dayKey: null,
     assignedDriver: null,
-    createdHere: true,
   };
   return commitOrders([order])[0] as DeliveryOrder;
 }
@@ -272,37 +268,6 @@ export function orderNumber(phone?: string | null) {
   const digits = digitsPhone(phone ?? "");
   if (digits.length < 4) return digits || null;
   return digits.slice(-4);
-}
-
-export function recordOwnerAlertSteps(orderId: string, steps: number[]) {
-  const current = listDeliveryOrders().find((item) => item.id === orderId);
-  if (!current || steps.length === 0) return current ?? null;
-  const sent = new Set(current.ownerAlertStepsSent ?? []);
-  let changed = false;
-  for (const step of steps) {
-    if (!sent.has(step)) {
-      sent.add(step);
-      changed = true;
-    }
-  }
-  if (!changed) return current;
-  return replaceOrder({
-    ...current,
-    ownerAlertStepsSent: [...sent].sort((left, right) => left - right),
-  });
-}
-
-export function clearOwnerAlertSteps(orderId: string, steps: number[]) {
-  const current = listDeliveryOrders().find((item) => item.id === orderId);
-  if (!current || steps.length === 0) return current ?? null;
-  const remove = new Set(steps);
-  const next = (current.ownerAlertStepsSent ?? []).filter(
-    (step) => !remove.has(step),
-  );
-  return replaceOrder({
-    ...current,
-    ownerAlertStepsSent: next,
-  });
 }
 
 export function addOrderToToday(orderId: string, now = new Date()) {

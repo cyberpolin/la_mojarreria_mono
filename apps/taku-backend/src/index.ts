@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
-import { config } from "./config.js";
+import { config, overdueOwnerAlertsEnabled } from "./config.js";
 import { createApp } from "./app.js";
+import { createOverdueOwnerAlertJob } from "./jobs/overdueOwnerAlerts.js";
 import { createRealtimeServer } from "./realtime.js";
 import { JsonStore } from "./store/jsonStore.js";
 
@@ -10,6 +11,10 @@ const realtime = createRealtimeServer(server, store);
 const app = createApp(store, realtime);
 
 server.on("request", app);
+
+if (overdueOwnerAlertsEnabled) {
+  createOverdueOwnerAlertJob({ store, realtime }).start(30_000);
+}
 
 server.listen(config.port, config.host, () => {
   console.log(

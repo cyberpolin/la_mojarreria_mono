@@ -61,17 +61,6 @@ export function driverAssignmentMessage(
   return fillMessageTemplate(template, assignmentTemplateValues(order));
 }
 
-export function ownerOverdueMessage(
-  order: DeliveryOrder,
-  stepMinutes: number,
-  template = DEFAULT_OWNER_ALERT_MESSAGE,
-) {
-  return fillMessageTemplate(template, {
-    ...assignmentTemplateValues(order),
-    minutos: String(Math.max(0, stepMinutes)),
-  });
-}
-
 export function customerAssignmentMessage(
   order: DeliveryOrder,
   template = DEFAULT_CUSTOMER_ASSIGNMENT_MESSAGE,

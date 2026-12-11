@@ -81,7 +81,7 @@ test("on-time share, average time, repeat customers and double assignments", () 
         createdAt: day("08"),
         minutes: null,
       }),
-      status: "closed",
+      status: "closed" as const,
     },
   ];
   const result = deliveryIndicators(orders, range);

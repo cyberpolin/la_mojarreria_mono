@@ -927,12 +927,12 @@ function driversDriverMessageOf(preferences?: Preferences | null) {
   return message || DEFAULT_DRIVERS_DRIVER_MESSAGE;
 }
 
-function driversAlertMessageOf(preferences?: Preferences | null) {
+export function driversAlertMessageOf(preferences?: Preferences | null) {
   const message = preferences?.driversAlertMessage?.trim();
   return message || DEFAULT_DRIVERS_ALERT_MESSAGE;
 }
 
-function driversAlertPhonesOf(preferences?: Preferences | null) {
+export function driversAlertPhonesOf(preferences?: Preferences | null) {
   const phones = preferences?.driversAlertPhones;
   if (!phones) return [...DEFAULT_DRIVERS_ALERT_PHONES];
   return phones;

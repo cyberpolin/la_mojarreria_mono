@@ -1,4 +1,5 @@
 import type { DeliveryOrderRecord } from "../types.js";
+import { mergeAlertSteps } from "./overdueOwnerAlerts.js";
 
 // Orders are created in the browser (local-first) and synced here as full
 // snapshots. The client's updatedAt decides which copy wins.
@@ -152,7 +153,8 @@ export function readDeliveryOrderInput(
 }
 
 // Last write wins on the client's updatedAt. A replay of the same snapshot,
-// or an older one, leaves the stored order untouched.
+// or an older one, leaves the stored order untouched. Alert steps are sent
+// by the server, so a client copy can add to them but never erase them.
 export function mergeDeliveryOrder(
   existing: DeliveryOrderRecord | null,
   incoming: DeliveryOrderRecord,
@@ -162,7 +164,14 @@ export function mergeDeliveryOrder(
     return { order: existing, applied: false };
   }
   return {
-    order: { ...incoming, createdAt: existing.createdAt },
+    order: {
+      ...incoming,
+      createdAt: existing.createdAt,
+      ownerAlertStepsSent: mergeAlertSteps(
+        existing.ownerAlertStepsSent,
+        incoming.ownerAlertStepsSent,
+      ),
+    },
     applied: true,
   };
 }

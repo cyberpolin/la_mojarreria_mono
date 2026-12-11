@@ -25,7 +25,7 @@ const CURSOR_OVERLAP_MS = 60_000;
 const CURSOR_KEY_PREFIX = "MOJARRERIA_TAKU_ORDERS_CURSOR_";
 const UPLOADED_KEY_PREFIX = "MOJARRERIA_TAKU_ORDERS_UPLOADED_";
 
-type ServerOrder = Omit<DeliveryOrder, "createdHere"> & {
+type ServerOrder = DeliveryOrder & {
   serverUpdatedAt?: string;
 };
 
@@ -57,11 +57,7 @@ function uploadLegacyOrders(workspaceId: string) {
 }
 
 function snapshotFor(order: DeliveryOrder) {
-  const {
-    createdHere: _createdHere,
-    workspaceId: _workspaceId,
-    ...body
-  } = order;
+  const { workspaceId: _workspaceId, ...body } = order;
   return { ...body, updatedAt: order.updatedAt ?? order.createdAt };
 }
 

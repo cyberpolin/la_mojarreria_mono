@@ -178,3 +178,9 @@ export const isDemoSeedEnvironment =
   config.environment.toLowerCase() === "development" ||
   config.environment.toLowerCase() === "test" ||
   config.environment.toUpperCase() === "TEST";
+
+// Lets a local backend with a real WhatsApp number turn the alerts off.
+export const overdueOwnerAlertsEnabled = booleanValue(
+  "TAKU_OVERDUE_ALERTS_ENABLED",
+  true,
+);

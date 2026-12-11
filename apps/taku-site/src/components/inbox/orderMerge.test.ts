@@ -22,17 +22,16 @@ function order(overrides: Partial<DeliveryOrder>): DeliveryOrder {
   };
 }
 
-test("orders from another device are added and marked as not created here", () => {
+test("orders from another device are added", () => {
   const merged = mergeServerOrders([], [order({ id: "remote" })]);
   assert.equal(merged.changed, true);
-  assert.equal(merged.orders[0]?.createdHere, false);
+  assert.equal(merged.orders[0]?.id, "remote");
 });
 
 test("last write wins: a newer local change survives an older server copy", () => {
   const local = order({
     status: "closed",
     updatedAt: "2026-12-09T18:30:00.000Z",
-    createdHere: true,
   });
   const stale = mergeServerOrders([local], [order({})]);
   assert.equal(stale.changed, false);
@@ -50,7 +49,6 @@ test("last write wins: a newer local change survives an older server copy", () =
   );
   assert.equal(newer.changed, true);
   assert.equal(newer.orders[0]?.assignmentReason, "x");
-  assert.equal(newer.orders[0]?.createdHere, true);
 });
 
 test("a driver's open orders match with or without the country code", () => {

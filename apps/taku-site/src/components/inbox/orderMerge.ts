@@ -6,7 +6,6 @@ function stampOf(order: DeliveryOrder) {
 
 // Merges orders pulled from the server into local storage. Last write wins on
 // updatedAt, so a newer local change still waiting in the outbox is kept.
-// Orders new to this device are marked as not created here.
 export function mergeServerOrders(
   local: readonly DeliveryOrder[],
   server: readonly DeliveryOrder[],
@@ -16,12 +15,12 @@ export function mergeServerOrders(
   for (const incoming of server) {
     const current = byId.get(incoming.id);
     if (!current) {
-      byId.set(incoming.id, { ...incoming, createdHere: false });
+      byId.set(incoming.id, incoming);
       changed = true;
       continue;
     }
     if (stampOf(incoming) <= stampOf(current)) continue;
-    byId.set(incoming.id, { ...incoming, createdHere: current.createdHere });
+    byId.set(incoming.id, incoming);
     changed = true;
   }
   const orders = [...byId.values()].sort((left, right) =>

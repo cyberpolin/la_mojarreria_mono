@@ -26,18 +26,3 @@ export function formatAssignmentCountdown(remainingMs: number) {
 export function isAssignmentCountdownWarning(remainingMs: number) {
   return remainingMs <= ASSIGNMENT_WARNING_MS;
 }
-
-export const OWNER_ALERT_EVERY_MINUTES = 10;
-export const OWNER_ALERT_EVERY_MS = OWNER_ALERT_EVERY_MINUTES * 60_000;
-
-export function dueOwnerAlertSteps(remainingMs: number) {
-  if (remainingMs > 0) return [];
-  const overdueMs = Math.max(0, -remainingMs);
-  const latest =
-    Math.floor(overdueMs / OWNER_ALERT_EVERY_MS) * OWNER_ALERT_EVERY_MINUTES;
-  const steps: number[] = [];
-  for (let step = 0; step <= latest; step += OWNER_ALERT_EVERY_MINUTES) {
-    steps.push(step);
-  }
-  return steps;
-}
