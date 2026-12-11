@@ -18,6 +18,16 @@ export type FacebookBackendEvent = {
       };
     }
   | {
+      event: "instagram.message";
+      data: {
+        instagramAccountId: string;
+        senderId: string;
+        messageId: string;
+        text: string;
+        timestamp: string;
+      };
+    }
+  | {
       event: "publication.comment";
       data: {
         commentId: string;
@@ -34,7 +44,28 @@ export type FacebookBackendEvent = {
 export function toBackendEvent(
   event: ParsedFacebookEvent,
   receivedAt: string,
+  pageId?: string,
 ): FacebookBackendEvent {
+  if (event.kind === "instagram.message") {
+    if (!pageId) {
+      throw new Error("Instagram events need the Page that owns the account");
+    }
+    return {
+      service: "fb-service",
+      event: "instagram.message",
+      pageId,
+      eventId: event.eventId,
+      receivedAt,
+      data: {
+        instagramAccountId: event.instagramAccountId,
+        senderId: event.senderId,
+        messageId: event.messageId,
+        text: event.text,
+        timestamp: event.timestamp,
+      },
+    };
+  }
+
   if (event.kind === "messenger.message") {
     return {
       service: "fb-service",
@@ -85,6 +116,7 @@ export async function notifyTakuBackend(params: {
     "takuBackendUrl" | "takuBackendWebhookSecret" | "takuBackendWebhookPath"
   >;
   event: ParsedFacebookEvent;
+  pageId?: string;
   fetchImpl?: typeof fetch;
   now?: () => Date;
 }): Promise<void> {
@@ -94,7 +126,7 @@ export async function notifyTakuBackend(params: {
   }
 
   const receivedAt = (params.now ?? (() => new Date()))().toISOString();
-  const payload = toBackendEvent(params.event, receivedAt);
+  const payload = toBackendEvent(params.event, receivedAt, params.pageId);
   const body = JSON.stringify(payload);
   const timestamp = String(Math.floor(Date.parse(receivedAt) / 1000));
   const signature = signBackendBody(

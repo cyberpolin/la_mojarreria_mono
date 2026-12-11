@@ -1,6 +1,6 @@
 # Facebook service
 
-Channel adapter for Facebook Messenger and comments on Page publications.
+Channel adapter for Facebook Messenger, Instagram direct messages, and comments on Page publications.
 It sends and receives through the Graph API. It does not decide workspace,
 hours, or which assistant should answer. That stays in `taku-backend` once
 the two are connected.
@@ -46,8 +46,9 @@ Meta app webhook:
 
 - Callback URL: `https://api.fb.taku.lat/webhooks/facebook`
 - Verify token: `FACEBOOK_VERIFY_TOKEN`
-- Subscribe the Page to `messages` and `feed`
-- Page token permissions: `pages_messaging`, `pages_read_engagement`, `pages_manage_engagement`, `pages_manage_metadata`
+- Subscribe the Page to `messages` and `feed`, and the Instagram product to `messages`
+- Instagram: link the professional account to the Page and save its id with `PUT /v1/pages/:pageId` (`instagramAccountId`). Instagram messages are only forwarded in `REPLY_MODE=backend`.
+- Page token permissions: `pages_messaging`, `pages_read_engagement`, `pages_manage_engagement`, `pages_manage_metadata`, plus `instagram_basic` and `instagram_manage_messages` for Instagram
 
 Set `FACEBOOK_APP_SECRET` so `POST` webhooks must carry `X-Hub-Signature-256`. `FACEBOOK_SKIP_SIGNATURE_CHECK=true` is only for local fixtures.
 
@@ -70,6 +71,7 @@ curl -X POST http://127.0.0.1:3011/v1/publication-rules \
 Send endpoints for `taku-backend`:
 
 - `POST /v1/messenger/messages` with `{ "pageId", "recipientId", "text" }`
+- `POST /v1/instagram/messages` with `{ "pageId", "recipientId", "text" }` (the Page needs `instagramAccountId`)
 - `POST /v1/comments/replies` with `{ "pageId", "commentId", "text" }`
 
 `GET /health` and `GET /v1/status` report `replyMode` and whether the backend webhook is configured.

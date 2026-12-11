@@ -6,11 +6,17 @@ import type {
   Message,
 } from "../types.js";
 
-// Turns events forwarded by fb-service (POST /webhooks/facebook) into the
-// same contacts, conversations and messages the inbox shows for WhatsApp.
+// Turns Messenger and Instagram messages forwarded by fb-service
+// (POST /webhooks/facebook) into the same contacts, conversations and
+// messages the inbox shows for WhatsApp.
 
-export type MessengerEvent = {
+export type PageChannel = "messenger" | "instagram";
+
+export type PageMessageEvent = {
+  channel: PageChannel;
   pageId: string;
+  // Set for Instagram: the account the message was sent to.
+  instagramAccountId: string | null;
   eventId: string;
   senderId: string;
   messageId: string;
@@ -19,7 +25,7 @@ export type MessengerEvent = {
 };
 
 export type FacebookEvent =
-  | { kind: "messenger.message"; event: MessengerEvent }
+  | { kind: "page.message"; event: PageMessageEvent }
   | { kind: "publication.comment"; pageId: string }
   | { kind: "invalid"; message: string };
 
@@ -39,8 +45,8 @@ export function isFacebookPageId(value: string) {
   return PAGE_ID.test(value);
 }
 
-export function messengerAccountId(pageId: string) {
-  return `facebook:${pageId}`;
+export function pageChannelAccountId(channel: PageChannel, pageId: string) {
+  return `${channel === "instagram" ? "instagram" : "facebook"}:${pageId}`;
 }
 
 export function readFacebookEvent(body: unknown): FacebookEvent {
@@ -54,8 +60,22 @@ export function readFacebookEvent(body: unknown): FacebookEvent {
   if (body.event === "publication.comment") {
     return { kind: "publication.comment", pageId };
   }
-  if (body.event !== "messenger.message" || !isRecord(body.data)) {
+  const channel: PageChannel | null =
+    body.event === "messenger.message"
+      ? "messenger"
+      : body.event === "instagram.message"
+        ? "instagram"
+        : null;
+  if (!channel || !isRecord(body.data)) {
     return { kind: "invalid", message: "Evento de Facebook no soportado." };
+  }
+  const instagramAccountId =
+    channel === "instagram" ? text(body.data.instagramAccountId, 40) : null;
+  if (
+    channel === "instagram" &&
+    (!instagramAccountId || !isFacebookPageId(instagramAccountId))
+  ) {
+    return { kind: "invalid", message: "instagramAccountId no es valido." };
   }
   const eventId = text(body.eventId, 200);
   const senderId = text(body.data.senderId, 80);
@@ -63,13 +83,15 @@ export function readFacebookEvent(body: unknown): FacebookEvent {
   const messageText = text(body.data.text, 4000);
   const rawTimestamp = text(body.data.timestamp, 40);
   if (!eventId || !senderId || !messageId || !messageText) {
-    return { kind: "invalid", message: "Mensaje de Messenger incompleto." };
+    return { kind: "invalid", message: "Mensaje incompleto." };
   }
   const parsed = rawTimestamp ? Date.parse(rawTimestamp) : Number.NaN;
   return {
-    kind: "messenger.message",
+    kind: "page.message",
     event: {
+      channel,
       pageId,
+      instagramAccountId,
       eventId,
       senderId,
       messageId,
@@ -81,16 +103,17 @@ export function readFacebookEvent(body: unknown): FacebookEvent {
   };
 }
 
-// Messenger does not send the person's name; this keeps the inbox readable
+// Neither channel sends the person's name; this keeps the inbox readable
 // until someone renames the contact.
-export function messengerContactName(senderId: string) {
-  return `Messenger ${senderId.slice(-4)}`;
+export function pageContactName(channel: PageChannel, senderId: string) {
+  const prefix = channel === "instagram" ? "Instagram" : "Messenger";
+  return `${prefix} ${senderId.slice(-4)}`;
 }
 
-export function applyMessengerMessage(
+export function applyPageMessage(
   database: Database,
   link: FacebookPageLink,
-  event: MessengerEvent,
+  event: PageMessageEvent,
   helpers: { id: (prefix: string) => string; now: string },
 ):
   | { duplicate: true }
@@ -101,7 +124,7 @@ export function applyMessengerMessage(
       message: Message;
     } {
   const workspaceId = link.workspaceId;
-  const accountId = messengerAccountId(link.pageId);
+  const accountId = pageChannelAccountId(event.channel, link.pageId);
   if (
     database.messages.some(
       (item) =>
@@ -116,7 +139,7 @@ export function applyMessengerMessage(
   let contact = database.contacts.find(
     (item) =>
       item.workspaceId === workspaceId &&
-      item.kind === "messenger" &&
+      item.kind === event.channel &&
       item.externalId === event.senderId,
   );
   if (!contact) {
@@ -124,10 +147,10 @@ export function applyMessengerMessage(
       id: helpers.id("contact"),
       workspaceId,
       phoneNumber: "",
-      name: messengerContactName(event.senderId),
+      name: pageContactName(event.channel, event.senderId),
       profilePictureUrl: null,
       notes: null,
-      kind: "messenger",
+      kind: event.channel,
       externalId: event.senderId,
       createdAt: helpers.now,
       updatedAt: helpers.now,
@@ -153,7 +176,7 @@ export function applyMessengerMessage(
       lastMessageAt: null,
       assignedUserId: null,
       unreadCount: 0,
-      channel: "messenger",
+      channel: event.channel,
       facebookPageId: link.pageId,
       createdAt: helpers.now,
       updatedAt: helpers.now,

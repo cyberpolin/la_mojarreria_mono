@@ -11,7 +11,13 @@ function readId(value: unknown): string | null {
 
 export function parseFacebookWebhook(body: unknown): ParsedFacebookEvent[] {
   const payload = readObject(body);
-  if (!payload || payload.object !== "page" || !Array.isArray(payload.entry)) {
+  if (!payload || !Array.isArray(payload.entry)) {
+    return [];
+  }
+  if (payload.object === "instagram") {
+    return parseInstagramEntries(payload.entry);
+  }
+  if (payload.object !== "page") {
     return [];
   }
 
@@ -72,6 +78,44 @@ function parseMessengerEvent(
     text,
     timestamp: toIsoTimestamp(messaging.timestamp) ?? new Date(0).toISOString(),
   };
+}
+
+// Instagram messaging webhooks: entry.id is the Instagram account, and each
+// messaging item mirrors the Messenger shape with Instagram-scoped ids.
+function parseInstagramEntries(entries: unknown[]): ParsedFacebookEvent[] {
+  const events: ParsedFacebookEvent[] = [];
+  for (const entryValue of entries) {
+    const entry = readObject(entryValue);
+    const accountId = entry ? readId(entry.id) : null;
+    if (!entry || !accountId || !Array.isArray(entry.messaging)) {
+      continue;
+    }
+    for (const messagingValue of entry.messaging) {
+      const messaging = readObject(messagingValue);
+      const message = messaging ? readObject(messaging.message) : null;
+      const sender = messaging ? readObject(messaging.sender) : null;
+      if (!messaging || !message || !sender || message.is_echo === true) {
+        continue;
+      }
+      const senderId = readId(sender.id);
+      const messageId = readString(message.mid);
+      const text = readString(message.text);
+      if (!senderId || !messageId || !text || senderId === accountId) {
+        continue;
+      }
+      events.push({
+        kind: "instagram.message",
+        instagramAccountId: accountId,
+        eventId: `instagram:${messageId}`,
+        senderId,
+        messageId,
+        text,
+        timestamp:
+          toIsoTimestamp(messaging.timestamp) ?? new Date(0).toISOString(),
+      });
+    }
+  }
+  return events;
 }
 
 function parseCommentEvent(

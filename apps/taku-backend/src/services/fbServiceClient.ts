@@ -52,13 +52,20 @@ export const fbServiceClient = {
   // message here instead of answering on its own.
   async upsertPage(
     pageId: string,
-    input: { label: string; accessToken?: string },
+    input: {
+      label: string;
+      accessToken?: string;
+      instagramAccountId?: string | null;
+    },
   ) {
     await request(`/v1/pages/${encodeURIComponent(pageId)}`, {
       method: "PUT",
       body: JSON.stringify({
         label: input.label,
         ...(input.accessToken ? { accessToken: input.accessToken } : {}),
+        ...(input.instagramAccountId !== undefined
+          ? { instagramAccountId: input.instagramAccountId }
+          : {}),
         messengerEnabled: false,
       }),
     });
@@ -70,12 +77,17 @@ export const fbServiceClient = {
     });
   },
 
-  async sendMessengerMessage(
+  async sendPageMessage(
+    channel: "messenger" | "instagram",
     pageId: string,
     recipientId: string,
     text: string,
   ) {
-    await request("/v1/messenger/messages", {
+    const path =
+      channel === "instagram"
+        ? "/v1/instagram/messages"
+        : "/v1/messenger/messages";
+    await request(path, {
       method: "POST",
       body: JSON.stringify({ pageId, recipientId, text }),
     });

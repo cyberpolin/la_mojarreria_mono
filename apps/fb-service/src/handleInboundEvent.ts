@@ -22,7 +22,11 @@ export type InboundDeps = {
     commentId: string;
     text: string;
   }) => Promise<void>;
-  forwardToBackend: (event: ParsedFacebookEvent) => Promise<void>;
+  // page is set for Instagram, whose webhook names the Instagram account.
+  forwardToBackend: (
+    event: ParsedFacebookEvent,
+    page: PageRecord | null,
+  ) => Promise<void>;
 };
 
 export async function handleInboundEvent(
@@ -43,8 +47,32 @@ export async function handleInboundEvent(
       return { outcome: "ignored", detail: "page_authored", retryable: false };
     }
 
+    if (event.kind === "instagram.message") {
+      const owner =
+        deps.pages.find(
+          (item) => item.instagramAccountId === event.instagramAccountId,
+        ) ?? null;
+      if (!owner) {
+        return {
+          outcome: "ignored",
+          detail: "instagram_account_not_configured",
+          retryable: false,
+        };
+      }
+      // Instagram has no local auto-reply; only taku-backend answers it.
+      if (deps.replyMode !== "backend") {
+        return {
+          outcome: "ignored",
+          detail: "instagram_needs_backend_mode",
+          retryable: false,
+        };
+      }
+      await deps.forwardToBackend(event, owner);
+      return { outcome: "forwarded", detail: null, retryable: false };
+    }
+
     if (deps.replyMode === "backend") {
-      await deps.forwardToBackend(event);
+      await deps.forwardToBackend(event, null);
       return { outcome: "forwarded", detail: null, retryable: false };
     }
 

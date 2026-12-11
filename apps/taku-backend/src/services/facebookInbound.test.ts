@@ -3,9 +3,9 @@ import test from "node:test";
 import { createEmptyDatabase } from "../store/jsonStore.js";
 import type { FacebookPageLink } from "../types.js";
 import {
-  applyMessengerMessage,
+  applyPageMessage,
   readFacebookEvent,
-  type MessengerEvent,
+  type PageMessageEvent,
 } from "./facebookInbound.js";
 
 const link: FacebookPageLink = {
@@ -44,8 +44,9 @@ function helpers() {
 
 test("reads a Messenger message forwarded by fb-service", () => {
   const parsed = readFacebookEvent(forwarded({}));
-  assert.equal(parsed.kind, "messenger.message");
-  if (parsed.kind !== "messenger.message") return;
+  assert.equal(parsed.kind, "page.message");
+  if (parsed.kind !== "page.message") return;
+  assert.equal(parsed.event.channel, "messenger");
   assert.equal(parsed.event.senderId, "7300000000004821");
   assert.equal(parsed.event.text, "Hola");
 });
@@ -70,10 +71,10 @@ test("one Messenger sender gets one contact and one conversation", () => {
   const database = createEmptyDatabase();
   const make = helpers();
   const parsed = readFacebookEvent(forwarded({}));
-  assert.equal(parsed.kind, "messenger.message");
-  const event = (parsed as { event: MessengerEvent }).event;
+  assert.equal(parsed.kind, "page.message");
+  const event = (parsed as { event: PageMessageEvent }).event;
 
-  const first = applyMessengerMessage(database, link, event, make);
+  const first = applyPageMessage(database, link, event, make);
   assert.equal(first.duplicate, false);
   if (first.duplicate) return;
   assert.equal(first.contact.kind, "messenger");
@@ -83,7 +84,7 @@ test("one Messenger sender gets one contact and one conversation", () => {
   assert.equal(first.conversation.whatsappAccountId, "facebook:123456");
   assert.equal(first.conversation.unreadCount, 1);
 
-  const second = applyMessengerMessage(
+  const second = applyPageMessage(
     database,
     link,
     { ...event, messageId: "m_2", text: "Tienen mojarra?" },
@@ -96,7 +97,34 @@ test("one Messenger sender gets one contact and one conversation", () => {
   assert.equal(database.contacts.length, 1);
   assert.equal(database.conversations.length, 1);
 
-  const replay = applyMessengerMessage(database, link, event, make);
+  const replay = applyPageMessage(database, link, event, make);
   assert.equal(replay.duplicate, true);
   assert.equal(database.messages.length, 2);
+});
+
+test("Instagram messages get their own contact and chat", () => {
+  const database = createEmptyDatabase();
+  const parsed = readFacebookEvent({
+    ...forwarded({ instagramAccountId: "178400", senderId: "5550001111" }),
+    event: "instagram.message",
+  });
+  assert.equal(parsed.kind, "page.message");
+  const event = (parsed as { event: PageMessageEvent }).event;
+  assert.equal(event.channel, "instagram");
+  assert.equal(event.instagramAccountId, "178400");
+
+  const applied = applyPageMessage(database, link, event, helpers());
+  assert.equal(applied.duplicate, false);
+  if (applied.duplicate) return;
+  assert.equal(applied.contact.kind, "instagram");
+  assert.equal(applied.contact.name, "Instagram 1111");
+  assert.equal(applied.conversation.channel, "instagram");
+  assert.equal(applied.conversation.whatsappAccountId, "instagram:123456");
+});
+
+test("Instagram events need the Instagram account id", () => {
+  assert.equal(
+    readFacebookEvent({ ...forwarded({}), event: "instagram.message" }).kind,
+    "invalid",
+  );
 });

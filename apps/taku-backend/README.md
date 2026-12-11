@@ -106,20 +106,24 @@ Flujo de auto-respuesta:
 
 Si un numero no tiene horario configurado, se considera siempre activo.
 
-## Facebook Messenger
+## Facebook Messenger e Instagram
 
-`apps/fb-service` recibe Messenger y guarda los tokens de cada Page. Con
-`REPLY_MODE=backend` reenvia cada mensaje aqui:
+`apps/fb-service` recibe Messenger y los mensajes directos de Instagram, y guarda
+los tokens de cada Page. Con `REPLY_MODE=backend` reenvia cada mensaje aqui:
 
 1. `fb-service` envia `POST /api/webhooks/facebook`, firmado con `X-Timestamp` y
    `X-Signature` (`hmac_sha256(timestamp + "." + jsonBody)`) usando
    `TAKU_FB_WEBHOOK_SECRET` (igual a `TAKU_BACKEND_WEBHOOK_SECRET` en fb-service).
 2. Si la Page esta conectada a un negocio, el mensaje entra al inbox como un chat
-   con `channel: "messenger"` (contacto sin telefono, `externalId` = PSID).
-3. Las respuestas del inbox salen por `fb-service` (`POST /v1/messenger/messages`).
+   con `channel: "messenger"` o `"instagram"` (contacto sin telefono,
+   `externalId` = id del usuario en ese canal).
+3. Las respuestas del inbox salen por `fb-service` (`POST /v1/messenger/messages`
+   o `POST /v1/instagram/messages`).
 
-Conectar una Page: `PUT /api/facebook-pages/:pageId` con `{ label, accessToken }`
-(owner/admin). El token se manda a fb-service y no se guarda aqui. `GET` lista las
+Conectar una Page: `PUT /api/facebook-pages/:pageId` con
+`{ label, accessToken, instagramAccountId? }` (owner/admin). Instagram usa la
+cuenta profesional vinculada a esa Page y su mismo token; `instagramAccountId: null`
+desconecta solo Instagram. El token se manda a fb-service y no se guarda aqui. `GET` lista las
 Pages del negocio y `DELETE` las desconecta.
 
 Variables: `TAKU_FB_BASE_URL` (default `https://api.fb.taku.lat`),

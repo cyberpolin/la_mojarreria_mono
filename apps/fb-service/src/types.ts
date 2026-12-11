@@ -4,6 +4,9 @@ export type PageRecord = {
   pageId: string;
   label: string;
   accessToken: string;
+  // Instagram professional account linked to this Page. Its direct messages
+  // arrive on the same webhook and are answered with the Page token.
+  instagramAccountId: string | null;
   messengerEnabled: boolean;
   messengerReplyText: string | null;
   createdAt: string;
@@ -14,6 +17,7 @@ export type PublicPage = {
   pageId: string;
   label: string;
   accessTokenConfigured: boolean;
+  instagramAccountId: string | null;
   messengerEnabled: boolean;
   messengerReplyText: string | null;
   createdAt: string;
@@ -56,7 +60,27 @@ export type ParsedCommentEvent = {
   createdTime: string | null;
 };
 
-export type ParsedFacebookEvent = ParsedMessengerEvent | ParsedCommentEvent;
+export type ParsedInstagramEvent = {
+  kind: "instagram.message";
+  instagramAccountId: string;
+  eventId: string;
+  senderId: string;
+  messageId: string;
+  text: string;
+  timestamp: string;
+};
+
+export type ParsedFacebookEvent =
+  | ParsedMessengerEvent
+  | ParsedCommentEvent
+  | ParsedInstagramEvent;
+
+// The account the webhook entry was for: a Page, or an Instagram account.
+export function eventSourceId(event: ParsedFacebookEvent): string {
+  return event.kind === "instagram.message"
+    ? event.instagramAccountId
+    : event.pageId;
+}
 
 export type InboundOutcome =
   | "duplicate"

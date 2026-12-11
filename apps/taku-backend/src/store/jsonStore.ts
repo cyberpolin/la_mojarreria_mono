@@ -375,6 +375,33 @@ function createDemoConversationsSeed(params: {
     createdAt: minutesAgo(timestamp, 15),
     updatedAt: minutesAgo(timestamp, 8),
   };
+  const instagramContact: Contact = {
+    id: "contact_instagram_demo",
+    workspaceId,
+    phoneNumber: "",
+    name: "Instagram 7710",
+    profilePictureUrl: null,
+    notes: null,
+    kind: "instagram",
+    externalId: "6200000000007710",
+    createdAt: minutesAgo(timestamp, 25),
+    updatedAt: minutesAgo(timestamp, 20),
+  };
+  const instagramConversation: Conversation = {
+    id: "conversation_instagram_demo",
+    workspaceId,
+    whatsappAccountId: "instagram:100000000000001",
+    contactId: instagramContact.id,
+    status: "open",
+    lastMessageBody: "Vi su post, cuanto cuesta la mojarra?",
+    lastMessageAt: minutesAgo(timestamp, 20),
+    assignedUserId: null,
+    unreadCount: 1,
+    channel: "instagram",
+    facebookPageId: "100000000000001",
+    createdAt: minutesAgo(timestamp, 25),
+    updatedAt: minutesAgo(timestamp, 20),
+  };
   const repartidoresConversation: Conversation = {
     id: "conversation_repartidores_sales",
     workspaceId,
@@ -573,6 +600,18 @@ function createDemoConversationsSeed(params: {
       createdAt: minutesAgo(timestamp, 2),
     }),
     seedTextMessage({
+      id: "message_instagram_demo_inbound_1",
+      workspaceId,
+      conversationId: instagramConversation.id,
+      whatsappAccountId: instagramConversation.whatsappAccountId,
+      contactId: instagramContact.id,
+      direction: "inbound",
+      body: "Vi su post, cuanto cuesta la mojarra?",
+      status: "received",
+      sentByUserId: null,
+      createdAt: minutesAgo(timestamp, 20),
+    }),
+    seedTextMessage({
       id: "message_messenger_demo_inbound_1",
       workspaceId,
       conversationId: messengerConversation.id,
@@ -587,7 +626,15 @@ function createDemoConversationsSeed(params: {
   ];
 
   return {
-    contacts: [juan, maria, pedro, ana, repartidores, messengerContact],
+    contacts: [
+      juan,
+      maria,
+      pedro,
+      ana,
+      repartidores,
+      messengerContact,
+      instagramContact,
+    ],
     conversations: [
       juanConversation,
       mariaConversation,
@@ -595,6 +642,7 @@ function createDemoConversationsSeed(params: {
       anaConversation,
       repartidoresConversation,
       messengerConversation,
+      instagramConversation,
     ],
     messages,
   };
@@ -874,6 +922,7 @@ function createTestSeed(): Database {
         workspaceId: workspace.id,
         pageId: "100000000000001",
         label: "La Mojarreria",
+        instagramAccountId: "17841400000000001",
         createdAt: timestamp,
         updatedAt: timestamp,
       },

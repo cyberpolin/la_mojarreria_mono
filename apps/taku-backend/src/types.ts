@@ -119,8 +119,8 @@ export type Contact = {
   name: string | null;
   profilePictureUrl: string | null;
   notes: string | null;
-  kind?: "direct" | "group" | "messenger";
-  // Messenger page-scoped user id; phoneNumber stays empty for these.
+  kind?: "direct" | "group" | "messenger" | "instagram";
+  // Messenger or Instagram scoped user id; phoneNumber stays empty for these.
   externalId?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -137,9 +137,10 @@ export type Conversation = {
   assignedUserId: string | null;
   unreadCount: number;
   pinned?: boolean;
-  // Absent means WhatsApp. Messenger chats store "facebook:<pageId>" in
-  // whatsappAccountId, which matches no WhatsApp account.
-  channel?: "whatsapp" | "messenger";
+  // Absent means WhatsApp. Messenger chats store "facebook:<pageId>" and
+  // Instagram chats "instagram:<pageId>" in whatsappAccountId, which matches
+  // no WhatsApp account.
+  channel?: "whatsapp" | "messenger" | "instagram";
   facebookPageId?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -151,6 +152,8 @@ export type FacebookPageLink = {
   workspaceId: string;
   pageId: string;
   label: string;
+  // Instagram professional account linked to the Page, if any.
+  instagramAccountId?: string | null;
   createdAt: string;
   updatedAt: string;
 };

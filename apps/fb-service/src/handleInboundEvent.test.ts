@@ -11,6 +11,7 @@ const page: PageRecord = {
   pageId: "111",
   label: "TAKU",
   accessToken: "page-token",
+  instagramAccountId: "178400",
   messengerEnabled: true,
   messengerReplyText: "Te escribimos pronto",
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -63,8 +64,10 @@ function deps(overrides: Partial<InboundDeps> = {}): InboundDeps & {
     sendCommentReply: async (input) => {
       replies.push(input.text);
     },
-    forwardToBackend: async (event) => {
-      forwarded.push(event.eventId);
+    forwardToBackend: async (event, owner) => {
+      forwarded.push(
+        owner ? `${event.eventId}@${owner.pageId}` : event.eventId,
+      );
     },
     ...overrides,
   };
@@ -136,4 +139,35 @@ test("answers a messenger thread from the page reply text", async () => {
 
   assert.equal(result.outcome, "replied");
   assert.deepEqual(local.replies, ["Te escribimos pronto"]);
+});
+
+const instagram: ParsedFacebookEvent = {
+  kind: "instagram.message",
+  instagramAccountId: "178400",
+  eventId: "instagram:ig_1",
+  senderId: "333",
+  messageId: "ig_1",
+  text: "precio?",
+  timestamp: "2026-01-01T00:00:00.000Z",
+};
+
+test("forwards Instagram messages with the Page that owns the account", async () => {
+  const backend = deps({ replyMode: "backend" });
+  const result = await handleInboundEvent(instagram, backend);
+
+  assert.equal(result.outcome, "forwarded");
+  assert.deepEqual(backend.forwarded, ["instagram:ig_1@111"]);
+});
+
+test("ignores Instagram accounts no Page claims, and local mode", async () => {
+  const unknown = await handleInboundEvent(
+    { ...instagram, instagramAccountId: "999" },
+    deps({ replyMode: "backend" }),
+  );
+  assert.equal(unknown.detail, "instagram_account_not_configured");
+
+  const local = deps();
+  const localResult = await handleInboundEvent(instagram, local);
+  assert.equal(localResult.detail, "instagram_needs_backend_mode");
+  assert.deepEqual(local.replies, []);
 });

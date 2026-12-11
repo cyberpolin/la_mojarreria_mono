@@ -2,7 +2,11 @@ import type { NextFunction, Request, Response, Router } from "express";
 import { Router as createRouter } from "express";
 import type { Logger } from "pino";
 import type { AppConfig } from "../config.js";
-import { replyToComment, sendMessengerText } from "../meta/graphClient.js";
+import {
+  replyToComment,
+  sendInstagramText,
+  sendMessengerText,
+} from "../meta/graphClient.js";
 import { parseReplyText } from "../publicationRuleInput.js";
 import { listEventLogs } from "../services/eventLogStore.js";
 import {
@@ -96,6 +100,16 @@ export function createV1Router(params: {
 
       const accessToken = readString(body.accessToken) ?? undefined;
       const label = readString(body.label) ?? undefined;
+      const instagramAccountId =
+        body.instagramAccountId === null
+          ? null
+          : body.instagramAccountId === undefined
+            ? undefined
+            : readPageId(body.instagramAccountId);
+      if (instagramAccountId === null && body.instagramAccountId !== null) {
+        sendError(res, 400, "instagramAccountId must be a numeric id or null");
+        return;
+      }
       const messengerReplyText =
         body.messengerReplyText === null
           ? null
@@ -124,6 +138,7 @@ export function createV1Router(params: {
         pageId,
         label,
         accessToken,
+        instagramAccountId,
         messengerEnabled:
           typeof body.messengerEnabled === "boolean"
             ? body.messengerEnabled
@@ -265,6 +280,44 @@ export function createV1Router(params: {
         text,
       });
       params.logger.info({ pageId, recipientId }, "sent messenger message");
+      res.json({ ok: true });
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("text must")) {
+        sendError(res, 400, error.message);
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post("/instagram/messages", async (req, res, next) => {
+    try {
+      const body = readObject(req.body);
+      const pageId = body ? readPageId(body.pageId) : null;
+      const recipientId = body ? readString(body.recipientId) : null;
+      if (!body || !pageId || !recipientId) {
+        sendError(res, 400, "pageId and recipientId are required");
+        return;
+      }
+
+      const text = parseReplyText(body.text);
+      const page = await getPage(params.config.pagesFile, pageId);
+      if (!page) {
+        sendError(res, 404, "Page not found");
+        return;
+      }
+      if (!page.instagramAccountId) {
+        sendError(res, 409, "Page has no Instagram account linked");
+        return;
+      }
+
+      await sendInstagramText({
+        graphApiVersion: params.config.graphApiVersion,
+        pageAccessToken: page.accessToken,
+        recipientId,
+        text,
+      });
+      params.logger.info({ pageId, recipientId }, "sent instagram message");
       res.json({ ok: true });
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("text must")) {

@@ -12,6 +12,7 @@ import { listPages } from "../services/pageStore.js";
 import { claimEvent, releaseEvent } from "../services/processedEventStore.js";
 import { listPublicationRules } from "../services/publicationRuleStore.js";
 import { readString } from "../text.js";
+import { eventSourceId } from "../types.js";
 
 type RequestWithRawBody = Request & { rawBody?: Buffer };
 
@@ -95,8 +96,12 @@ export function createMetaWebhookRouter(params: {
               commentId: input.commentId,
               text: input.text,
             }),
-          forwardToBackend: (inbound) =>
-            notifyTakuBackend({ config: params.config, event: inbound }),
+          forwardToBackend: (inbound, page) =>
+            notifyTakuBackend({
+              config: params.config,
+              event: inbound,
+              pageId: page?.pageId,
+            }),
         });
 
         if (result.retryable) {
@@ -106,7 +111,7 @@ export function createMetaWebhookRouter(params: {
         params.logger.info(
           {
             eventId: event.eventId,
-            pageId: event.pageId,
+            pageId: eventSourceId(event),
             type: event.kind,
             outcome: result.outcome,
             detail: result.detail,
@@ -116,7 +121,7 @@ export function createMetaWebhookRouter(params: {
         await appendEventLog(params.config.eventLogFile, {
           eventId: event.eventId,
           type: event.kind,
-          pageId: event.pageId,
+          pageId: eventSourceId(event),
           receivedAt,
           outcome: result.outcome,
           detail: result.detail,

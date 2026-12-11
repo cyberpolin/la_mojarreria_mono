@@ -127,7 +127,7 @@ import {
   readDeliveryOrderInput,
 } from "./services/deliveryOrders.js";
 import {
-  applyMessengerMessage,
+  applyPageMessage,
   isFacebookPageId,
   readFacebookEvent,
 } from "./services/facebookInbound.js";
@@ -1842,9 +1842,11 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     return status;
   }
 
-  // Replies typed in the inbox for a Messenger chat go out through fb-service.
-  // A failed send is still stored, marked failed, like WhatsApp does.
-  async function sendMessengerReply(params: {
+  // Replies typed in the inbox for a Messenger or Instagram chat go out
+  // through fb-service. A failed send is still stored, marked failed, like
+  // WhatsApp does.
+  async function sendPageReply(params: {
+    channel: "messenger" | "instagram";
     workspaceId: string;
     userId: string;
     conversationId: string;
@@ -1860,10 +1862,12 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       (item) => item.id === conversation.contactId,
     );
     const pageId = conversation.facebookPageId;
-    const linked = snapshot.facebookPages.some(
+    const link = snapshot.facebookPages.find(
       (item) =>
         item.pageId === pageId && item.workspaceId === params.workspaceId,
     );
+    const linked =
+      link && (params.channel !== "instagram" || link.instagramAccountId);
     if (!pageId || !linked || !contact?.externalId) {
       throw new ApiError({
         status: 409,
@@ -1873,7 +1877,8 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     }
     let status: Message["status"] = "sent";
     try {
-      await fbServiceClient.sendMessengerMessage(
+      await fbServiceClient.sendPageMessage(
+        params.channel,
         pageId,
         contact.externalId,
         params.body,
@@ -1921,7 +1926,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       action: "message.sent",
       entityType: "conversation",
       entityId: params.conversationId,
-      metadata: { channel: "messenger" },
+      metadata: { channel: params.channel },
     });
     realtime.emitToWorkspace(params.workspaceId, "message.created", {
       conversationId: params.conversationId,
@@ -2807,9 +2812,9 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     }),
   );
 
-  // fb-service forwards Messenger messages here (REPLY_MODE=backend), signed
-  // like the WhatsApp webhook. Unknown pages and comments are acknowledged so
-  // fb-service does not retry them.
+  // fb-service forwards Messenger and Instagram messages here
+  // (REPLY_MODE=backend), signed like the WhatsApp webhook. Unknown pages and
+  // comments are acknowledged so fb-service does not retry them.
   router.post(
     "/webhooks/facebook",
     asyncHandler(async (req, res) => {
@@ -2834,7 +2839,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         return;
       }
       const event = parsed.event;
-      if (!claimInboundDelivery(`facebook:${event.messageId}`)) {
+      if (!claimInboundDelivery(`${event.channel}:${event.messageId}`)) {
         ok(res, { received: true, duplicate: true });
         return;
       }
@@ -2843,7 +2848,13 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           (item) => item.pageId === event.pageId,
         );
         if (!link) return null;
-        const applied = applyMessengerMessage(database, link, event, {
+        if (
+          event.channel === "instagram" &&
+          link.instagramAccountId !== event.instagramAccountId
+        ) {
+          return null;
+        }
+        const applied = applyPageMessage(database, link, event, {
           id,
           now: now(),
         });
@@ -6192,8 +6203,12 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         context.workspace.id,
         req.params.conversationId,
       );
-      if (snapshotConversation.channel === "messenger") {
-        const message = await sendMessengerReply({
+      if (
+        snapshotConversation.channel === "messenger" ||
+        snapshotConversation.channel === "instagram"
+      ) {
+        const message = await sendPageReply({
+          channel: snapshotConversation.channel,
           workspaceId: context.workspace.id,
           userId: context.user.id,
           conversationId: snapshotConversation.id,
@@ -7995,7 +8010,36 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       const label =
         readOptionalString(req.body?.label)?.slice(0, 80) ?? "Facebook";
       const accessToken = readOptionalString(req.body?.accessToken);
+      // Absent keeps the current one; null unlinks Instagram.
+      const rawInstagram: unknown = req.body?.instagramAccountId;
+      const instagramAccountId =
+        rawInstagram === undefined
+          ? undefined
+          : rawInstagram === null || rawInstagram === ""
+            ? null
+            : String(rawInstagram).trim();
+      if (instagramAccountId && !isFacebookPageId(instagramAccountId)) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "El id de la cuenta de Instagram debe ser numerico.",
+        });
+      }
       const database = await store.read();
+      if (
+        instagramAccountId &&
+        database.facebookPages.some(
+          (item) =>
+            item.instagramAccountId === instagramAccountId &&
+            item.pageId !== pageId,
+        )
+      ) {
+        throw new ApiError({
+          status: 409,
+          code: "INSTAGRAM_ACCOUNT_TAKEN",
+          message: "Esta cuenta de Instagram ya esta conectada a otra pagina.",
+        });
+      }
       const existing = database.facebookPages.find(
         (item) => item.pageId === pageId,
       );
@@ -8016,6 +8060,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
       await fbServiceClient.upsertPage(pageId, {
         label,
         accessToken: accessToken ?? undefined,
+        instagramAccountId,
       });
       const page = await store.update((current) => {
         const taken = current.facebookPages.find(
@@ -8030,6 +8075,9 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         }
         if (taken) {
           taken.label = label;
+          if (instagramAccountId !== undefined) {
+            taken.instagramAccountId = instagramAccountId;
+          }
           taken.updatedAt = now();
           return taken;
         }
@@ -8038,6 +8086,7 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
           workspaceId: context.workspace.id,
           pageId,
           label,
+          instagramAccountId: instagramAccountId ?? null,
           createdAt: now(),
           updatedAt: now(),
         };

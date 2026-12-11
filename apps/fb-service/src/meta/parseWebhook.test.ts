@@ -70,3 +70,39 @@ test("ignores payloads that are not a Facebook page webhook", () => {
   assert.deepEqual(parseFacebookWebhook({ object: "instagram" }), []);
   assert.deepEqual(parseFacebookWebhook(null), []);
 });
+
+test("parses Instagram direct messages and skips echoes", () => {
+  const events = parseFacebookWebhook({
+    object: "instagram",
+    entry: [
+      {
+        id: "178400",
+        time: 1_700_000_000_000,
+        messaging: [
+          {
+            sender: { id: "333" },
+            recipient: { id: "178400" },
+            timestamp: 1_700_000_000_000,
+            message: { mid: "ig_1", text: " precio? " },
+          },
+          {
+            sender: { id: "178400" },
+            recipient: { id: "333" },
+            message: { mid: "ig_echo", text: "hola", is_echo: true },
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], {
+    kind: "instagram.message",
+    instagramAccountId: "178400",
+    eventId: "instagram:ig_1",
+    senderId: "333",
+    messageId: "ig_1",
+    text: "precio?",
+    timestamp: new Date(1_700_000_000_000).toISOString(),
+  });
+});

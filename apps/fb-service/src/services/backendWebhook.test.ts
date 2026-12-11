@@ -58,3 +58,26 @@ test("signs the taku-backend payload with the same timestamp contract", async ()
     toBackendEvent(event, now().toISOString()),
   );
 });
+
+test("Instagram events carry the owning Page and the Instagram account", () => {
+  const payload = toBackendEvent(
+    {
+      kind: "instagram.message",
+      instagramAccountId: "178400",
+      eventId: "instagram:ig_1",
+      senderId: "333",
+      messageId: "ig_1",
+      text: "precio?",
+      timestamp: "2026-01-01T00:00:00.000Z",
+    },
+    "2026-01-01T00:00:01.000Z",
+    "111",
+  );
+
+  assert.equal(payload.event, "instagram.message");
+  assert.equal(payload.pageId, "111");
+  assert.equal(
+    payload.event === "instagram.message" && payload.data.instagramAccountId,
+    "178400",
+  );
+});

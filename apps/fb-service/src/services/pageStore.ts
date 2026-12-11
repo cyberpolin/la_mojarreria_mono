@@ -20,6 +20,7 @@ export function toPublicPage(page: PageRecord): PublicPage {
     pageId: page.pageId,
     label: page.label,
     accessTokenConfigured: page.accessToken.length > 0,
+    instagramAccountId: page.instagramAccountId ?? null,
     messengerEnabled: page.messengerEnabled,
     messengerReplyText: page.messengerReplyText,
     createdAt: page.createdAt,
@@ -46,6 +47,7 @@ export async function upsertPage(
     pageId: string;
     label?: string;
     accessToken?: string;
+    instagramAccountId?: string | null;
     messengerEnabled?: boolean;
     messengerReplyText?: string | null;
   },
@@ -63,6 +65,10 @@ export async function upsertPage(
       pageId: input.pageId,
       label: input.label ?? existing?.label ?? input.pageId,
       accessToken: input.accessToken ?? existing?.accessToken ?? "",
+      instagramAccountId:
+        input.instagramAccountId !== undefined
+          ? input.instagramAccountId
+          : (existing?.instagramAccountId ?? null),
       messengerEnabled:
         input.messengerEnabled ?? existing?.messengerEnabled ?? false,
       messengerReplyText:

@@ -69,6 +69,31 @@ export async function sendMessengerText(params: {
   await assertGraphOk(response, "Messenger send");
 }
 
+// Instagram messaging through the Page linked to the Instagram account.
+export async function sendInstagramText(params: {
+  graphApiVersion: string;
+  pageAccessToken: string;
+  recipientId: string;
+  text: string;
+}): Promise<void> {
+  const response = await fetch(
+    graphUrl(params.graphApiVersion, "me/messages"),
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${params.pageAccessToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        recipient: { id: params.recipientId },
+        message: { text: params.text },
+      }),
+    },
+  );
+
+  await assertGraphOk(response, "Instagram send");
+}
+
 export async function replyToComment(params: {
   graphApiVersion: string;
   pageAccessToken: string;
