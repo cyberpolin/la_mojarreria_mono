@@ -8,6 +8,7 @@ TAKU_SERVICE_NAMES=(
   "TAKU_BOT_SERVICE"
   "TAKU_BOT_WEB"
   "TAKU_RESTAURANT_API"
+  "TAKU_FB_SERVICE"
 )
 
 taku_selected_services() {

@@ -1,0 +1,66 @@
+name: TAKU FB Service CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/fb-service/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/taku-fb-service-ci.yml"
+  push:
+    branches:
+      - main
+      - taku-deployment
+    paths:
+      - "apps/fb-service/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/taku-fb-service-ci.yml"
+
+jobs:
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check service changes
+        id: changes
+        env:
+          CHECK_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CHECK_HEAD_SHA: ${{ github.sha }}
+        run: scripts/check-service-changes.sh apps/fb-service
+
+      - name: Setup pnpm
+        if: steps.changes.outputs.changed == 'true'
+        uses: pnpm/action-setup@v5
+        with:
+          version: 9.15.5
+
+      - name: Setup Node
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: apps/fb-service/.nvmrc
+
+      - name: Install dependencies
+        if: steps.changes.outputs.changed == 'true'
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Typecheck
+        if: steps.changes.outputs.changed == 'true'
+        run: pnpm --filter @mojarreria/fb-service typecheck
+
+      - name: Test
+        if: steps.changes.outputs.changed == 'true'
+        run: pnpm --filter @mojarreria/fb-service test
+
+      - name: Build
+        if: steps.changes.outputs.changed == 'true'
+        run: pnpm --filter @mojarreria/fb-service build

@@ -34,6 +34,7 @@ If structure differs, follow the existing repo layout, but keep these boundaries
 - `apps/wa-service` production base URL: `https://api.wa.lamojarreria.com/`
 - TAKU Restaurant site (Vercel): `https://restaurant.taku.lat`
 - TAKU Restaurant API: `https://api.restaurant.taku.lat`
+- TAKU FB Service (Messenger/Instagram): `https://api.fb.taku.lat`
 
 ---
 

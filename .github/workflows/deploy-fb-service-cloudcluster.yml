@@ -138,9 +138,6 @@ jobs:
       - name: Typecheck
         run: pnpm --filter @mojarreria/fb-service typecheck
 
-      - name: Test
-        run: pnpm --filter @mojarreria/fb-service test
-
       - name: Build
         run: pnpm --filter @mojarreria/fb-service build
 
