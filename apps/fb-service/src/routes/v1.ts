@@ -8,6 +8,7 @@ import {
   sendMessengerText,
 } from "../meta/graphClient.js";
 import { parseReplyText } from "../publicationRuleInput.js";
+import { probeBackend } from "../services/backendProbe.js";
 import { listEventLogs } from "../services/eventLogStore.js";
 import {
   deletePage,
@@ -57,6 +58,23 @@ export function createV1Router(params: {
 }): Router {
   const router = createRouter();
   router.use(requireApiKey(params.config));
+
+  router.get("/diagnostics/backend", async (_req, res, next) => {
+    try {
+      if (!params.config.takuBackendUrl) {
+        sendError(res, 409, "TAKU_BACKEND_URL is not configured");
+        return;
+      }
+      const result = await probeBackend(
+        params.config.takuBackendUrl,
+        params.config.takuBackendWebhookPath,
+      );
+      params.logger.info(result, "taku-backend connectivity probe");
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get("/status", async (_req, res, next) => {
     try {

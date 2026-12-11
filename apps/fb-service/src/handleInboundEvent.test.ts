@@ -183,7 +183,7 @@ test("keeps the network cause of a failed fetch", () => {
   const error = new TypeError("fetch failed", { cause });
   assert.equal(
     errorDetail(error),
-    "fetch failed: ECONNREFUSED connect ECONNREFUSED 127.0.0.1:443",
+    "fetch failed <- ECONNREFUSED connect ECONNREFUSED 127.0.0.1:443",
   );
   assert.equal(errorDetail(new Error("plain")), "plain");
   assert.equal(errorDetail("nope"), "inbound_failed");

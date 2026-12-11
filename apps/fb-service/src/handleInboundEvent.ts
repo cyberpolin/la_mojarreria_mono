@@ -5,6 +5,7 @@ import type {
   PublicationRule,
 } from "./types.js";
 import { selectPublicationRule } from "./replyPolicy.js";
+import { describeErrorChain } from "./services/backendProbe.js";
 
 export type InboundDeps = {
   replyMode: "local" | "backend";
@@ -138,14 +139,7 @@ export async function handleInboundEvent(
   }
 }
 
-// Node's fetch only says "fetch failed"; the network reason (refused
-// connection, DNS, TLS) is on error.cause, so keep it for diagnosis.
 export function errorDetail(error: unknown): string {
   if (!(error instanceof Error)) return "inbound_failed";
-  const cause: unknown = error.cause;
-  if (!(cause instanceof Error)) return error.message;
-  const code = (cause as { code?: unknown }).code;
-  const reason =
-    typeof code === "string" ? `${code} ${cause.message}` : cause.message;
-  return `${error.message}: ${reason}`.slice(0, 300);
+  return describeErrorChain(error).slice(0, 300);
 }

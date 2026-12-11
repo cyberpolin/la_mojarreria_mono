@@ -108,13 +108,17 @@ export function createMetaWebhookRouter(params: {
           retryable = true;
         }
 
-        params.logger.info(
+        params.logger[result.outcome === "error" ? "warn" : "info"](
           {
             eventId: event.eventId,
             pageId: eventSourceId(event),
             type: event.kind,
             outcome: result.outcome,
             detail: result.detail,
+            backendTarget:
+              result.outcome === "error" && params.config.takuBackendUrl
+                ? `${params.config.takuBackendUrl}${params.config.takuBackendWebhookPath}`
+                : undefined,
           },
           "facebook inbound event",
         );
