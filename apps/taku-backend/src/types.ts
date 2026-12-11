@@ -447,6 +447,24 @@ export type DailyExpense = {
   concept: string;
   amountCents: number;
   createdByUserId: string;
+  // Set on the daily shares of an ad campaign; those are managed from the
+  // campaign, not one by one.
+  adCampaignId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// A paid Facebook promotion: one total spread evenly over the days it ran.
+export type AdCampaign = {
+  id: string;
+  workspaceId: string;
+  name: string;
+  totalCents: number;
+  startDate: string;
+  endDate: string;
+  // "manual" today; a later Facebook sync can store real daily spend.
+  source: "manual";
+  createdByUserId: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -529,6 +547,7 @@ export type Database = {
   weekCloses: WeekClose[];
   dayCloses: DayClose[];
   dailyExpenses: DailyExpense[];
+  adCampaigns: AdCampaign[];
   menuItems: MenuItem[];
   deliveryOrders: DeliveryOrderRecord[];
   facebookPages: FacebookPageLink[];

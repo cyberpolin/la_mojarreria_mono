@@ -17,6 +17,7 @@ test("drops unknown cards and keeps the rest in place", () => {
       "drivers",
       "automation",
       "messages",
+      "ads",
       "numbers",
       "menu",
     ],
@@ -30,6 +31,7 @@ test("places a card at the drop index without moving hidden cards", () => {
     "messages",
     "users",
     "expenses",
+    "ads",
     "numbers",
   ];
   assert.deepEqual(placeCard(order, order, "numbers", 0)[0], "numbers");
@@ -44,6 +46,7 @@ test("reorders only the cards that are on screen", () => {
     "messages",
     "users",
     "expenses",
+    "ads",
     "numbers",
   ];
   assert.equal(

@@ -13,6 +13,8 @@ test("keeps a known order and appends cards that are missing", () => {
     "automation",
     "messages",
     "expenses",
+    "ads",
+    "menu",
   ]);
 });
 

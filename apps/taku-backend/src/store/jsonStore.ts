@@ -27,7 +27,9 @@ import {
   resetUnreadBadgesIfNeeded,
 } from "../services/unreadWeek.js";
 import { todayDateKey } from "../services/weekClose.js";
+import { campaignExpenses, dateKeysBetween } from "../services/adCampaigns.js";
 import type {
+  AdCampaign,
   AdminAuditLog,
   AdminUser,
   AuditLog,
@@ -93,6 +95,7 @@ export function createEmptyDatabase(): Database {
     weekCloses: [],
     dayCloses: [],
     dailyExpenses: [],
+    adCampaigns: [],
     menuItems: [],
     deliveryOrders: [],
     facebookPages: [],
@@ -135,6 +138,7 @@ function ensureDatabaseCollections(database: Database) {
   target.weekCloses ??= [];
   target.dayCloses ??= [];
   target.dailyExpenses ??= [];
+  target.adCampaigns ??= [];
   target.menuItems ??= [];
   for (const item of target.menuItems) {
     item.imagePublicId ??= null;
@@ -868,6 +872,34 @@ function createTestSeed(): Database {
     updatedAt: timestamp,
   };
 
+  // A 7-day promotion around today, so the Publicidad card has a row.
+  const today = todayDateKey(new Date(), workspace.timezone);
+  const week = dateKeysBetween(
+    new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+  );
+  const demoCampaign: AdCampaign = {
+    id: "ad_campaign_demo",
+    workspaceId: workspace.id,
+    name: "Post mojarra 2x1",
+    totalCents: 70_000,
+    startDate: week[0] ?? today,
+    endDate: week[week.length - 1] ?? today,
+    source: "manual",
+    createdByUserId: owner.id,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  let demoExpenseIndex = 0;
+  const demoCampaignExpenses = campaignExpenses(demoCampaign, {
+    id: () => `expense_ad_demo_${++demoExpenseIndex}`,
+    now: timestamp,
+  });
+
   return {
     adminUsers: [],
     adminAuditLogs: [],
@@ -892,7 +924,9 @@ function createTestSeed(): Database {
     customerLocations: [] as CustomerLocation[],
     weekCloses: [],
     dayCloses: [],
+    adCampaigns: [demoCampaign],
     dailyExpenses: [
+      ...demoCampaignExpenses,
       {
         id: "expense_hielo",
         workspaceId: workspace.id,
@@ -1161,6 +1195,8 @@ function ensureTestData(database: Database) {
     addMissingById(database.preferences, testSeed.preferences) || changed;
   changed =
     addMissingById(database.dailyExpenses, testSeed.dailyExpenses) || changed;
+  changed =
+    addMissingById(database.adCampaigns, testSeed.adCampaigns) || changed;
   changed =
     addMissingById(database.deliveryOrders, testSeed.deliveryOrders) || changed;
   changed =

@@ -95,6 +95,11 @@ import {
   sortDailyExpenses,
 } from "./services/dailyExpenses.js";
 import {
+  adCampaignView,
+  campaignExpenses,
+  readAdCampaignInput,
+} from "./services/adCampaigns.js";
+import {
   copyMenuImage,
   destroyMenuImage,
   uploadMenuImage,
@@ -160,6 +165,7 @@ import type {
   WhatsAppAccount,
   WhatsAppStatus,
   AttendancePunch,
+  AdCampaign,
   DailyExpense,
   MenuItem,
   DayClose,
@@ -8772,6 +8778,14 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
             message: "Gasto no encontrado.",
           });
         }
+        if (database.dailyExpenses[index]?.adCampaignId) {
+          throw new ApiError({
+            status: 409,
+            code: "EXPENSE_FROM_AD_CAMPAIGN",
+            message:
+              "Este gasto es de una campana de publicidad. Editala desde Publicidad.",
+          });
+        }
         const [removed] = database.dailyExpenses.splice(index, 1);
         return removed;
       });
@@ -8784,6 +8798,152 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         metadata: { date: item.date, amountCents: item.amountCents },
       });
       ok(res, { id: item.id });
+    }),
+  );
+
+  router.get(
+    "/ad-campaigns",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const database = await store.read();
+      ok(
+        res,
+        database.adCampaigns
+          .filter((item) => item.workspaceId === context.workspace.id)
+          .sort(
+            (left, right) =>
+              right.startDate.localeCompare(left.startDate) ||
+              right.createdAt.localeCompare(left.createdAt),
+          )
+          .map(adCampaignView),
+      );
+    }),
+  );
+
+  function requireAdCampaignInput(body: unknown) {
+    const parsed = readAdCampaignInput(body);
+    if (!parsed.ok) {
+      throw new ApiError({
+        status: 400,
+        code: "VALIDATION_ERROR",
+        message: parsed.message,
+      });
+    }
+    return parsed.input;
+  }
+
+  // Creating or editing a campaign rewrites its daily shares in the same
+  // write, so the expenses always add up to the campaign total.
+  router.post(
+    "/ad-campaigns",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const input = requireAdCampaignInput(req.body);
+      const campaign = await store.update((database) => {
+        const stamp = now();
+        const created: AdCampaign = {
+          id: id("ad_campaign"),
+          workspaceId: context.workspace.id,
+          ...input,
+          source: "manual",
+          createdByUserId: context.user.id,
+          createdAt: stamp,
+          updatedAt: stamp,
+        };
+        database.adCampaigns.push(created);
+        database.dailyExpenses.push(
+          ...campaignExpenses(created, { id, now: stamp }),
+        );
+        return created;
+      });
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "ad_campaign.created",
+        entityType: "ad_campaign",
+        entityId: campaign.id,
+        metadata: { totalCents: campaign.totalCents },
+      });
+      ok(res, adCampaignView(campaign), 201);
+    }),
+  );
+
+  router.put(
+    "/ad-campaigns/:id",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const input = requireAdCampaignInput(req.body);
+      const campaign = await store.update((database) => {
+        const current = database.adCampaigns.find(
+          (item) =>
+            item.id === req.params.id &&
+            item.workspaceId === context.workspace.id,
+        );
+        if (!current) {
+          throw new ApiError({
+            status: 404,
+            code: "AD_CAMPAIGN_NOT_FOUND",
+            message: "Campana no encontrada.",
+          });
+        }
+        const stamp = now();
+        Object.assign(current, input, { updatedAt: stamp });
+        database.dailyExpenses = database.dailyExpenses.filter(
+          (item) => item.adCampaignId !== current.id,
+        );
+        database.dailyExpenses.push(
+          ...campaignExpenses(current, { id, now: stamp }),
+        );
+        return current;
+      });
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "ad_campaign.updated",
+        entityType: "ad_campaign",
+        entityId: campaign.id,
+        metadata: { totalCents: campaign.totalCents },
+      });
+      ok(res, adCampaignView(campaign));
+    }),
+  );
+
+  router.delete(
+    "/ad-campaigns/:id",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const removed = await store.update((database) => {
+        const index = database.adCampaigns.findIndex(
+          (item) =>
+            item.id === req.params.id &&
+            item.workspaceId === context.workspace.id,
+        );
+        if (index < 0) {
+          throw new ApiError({
+            status: 404,
+            code: "AD_CAMPAIGN_NOT_FOUND",
+            message: "Campana no encontrada.",
+          });
+        }
+        const [campaign] = database.adCampaigns.splice(index, 1);
+        database.dailyExpenses = database.dailyExpenses.filter(
+          (item) => item.adCampaignId !== req.params.id,
+        );
+        return campaign;
+      });
+      await store.audit({
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
+        action: "ad_campaign.deleted",
+        entityType: "ad_campaign",
+        entityId: req.params.id,
+        metadata: { totalCents: removed?.totalCents ?? 0 },
+      });
+      ok(res, { id: req.params.id });
     }),
   );
 

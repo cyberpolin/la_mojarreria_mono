@@ -10,7 +10,7 @@
     "start": "node dist/index.js",
     "seed": "tsx src/seed.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test src/services/contactPhones.test.ts src/services/faqAutoReplies.test.ts src/services/weAreOpen.test.ts src/services/dailyExpenses.test.ts src/services/menuItems.test.ts src/services/googleMapsSearch.test.ts src/services/inboundDelivery.test.ts src/services/dashboardLayout.test.ts src/services/driversDestinations.test.ts src/services/liveAccountStatus.test.ts src/services/deliveryOrders.test.ts src/services/overdueOwnerAlerts.test.ts src/services/facebookInbound.test.ts src/store/jsonStore.test.ts"
+    "test": "tsx --test src/services/contactPhones.test.ts src/services/faqAutoReplies.test.ts src/services/weAreOpen.test.ts src/services/dailyExpenses.test.ts src/services/menuItems.test.ts src/services/googleMapsSearch.test.ts src/services/inboundDelivery.test.ts src/services/dashboardLayout.test.ts src/services/driversDestinations.test.ts src/services/liveAccountStatus.test.ts src/services/deliveryOrders.test.ts src/services/overdueOwnerAlerts.test.ts src/services/facebookInbound.test.ts src/services/adCampaigns.test.ts src/store/jsonStore.test.ts"
   },
   "dependencies": {
     "cloudinary": "^2.9.0",

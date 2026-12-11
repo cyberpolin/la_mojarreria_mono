@@ -29,6 +29,7 @@ export function dailyExpenseView(item: DailyExpense) {
     amountCents: item.amountCents,
     amount: Math.round(item.amountCents) / 100,
     createdByUserId: item.createdByUserId,
+    adCampaignId: item.adCampaignId ?? null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

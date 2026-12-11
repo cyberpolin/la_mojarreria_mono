@@ -11,6 +11,7 @@ export type OwnerExpense = {
   concept: string;
   amount: number;
   amountCents: number;
+  adCampaignId?: string | null;
   createdAt: string;
 };
 
@@ -196,19 +197,22 @@ export function ExpensesCard() {
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {dateLabel(item.date)}
+                  {item.adCampaignId ? " · Se edita en Publicidad" : ""}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <p className="text-sm font-semibold tabular-nums text-slate-950">
                   {moneyText(item.amount)}
                 </p>
-                <Button
-                  variant="secondary"
-                  disabled={deletingId === item.id}
-                  onClick={() => void remove(item)}
-                >
-                  {deletingId === item.id ? "..." : "Eliminar"}
-                </Button>
+                {item.adCampaignId ? null : (
+                  <Button
+                    variant="secondary"
+                    disabled={deletingId === item.id}
+                    onClick={() => void remove(item)}
+                  >
+                    {deletingId === item.id ? "..." : "Eliminar"}
+                  </Button>
+                )}
               </div>
             </div>
           ))}

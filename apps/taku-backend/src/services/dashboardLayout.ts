@@ -4,7 +4,9 @@ export const DASHBOARD_CARD_IDS = [
   "messages",
   "users",
   "expenses",
+  "ads",
   "numbers",
+  "menu",
 ] as const;
 
 export type DashboardLayoutRecord = {
