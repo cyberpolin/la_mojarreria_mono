@@ -1,3 +1,4 @@
+import { LegalLinks } from "../components/legal/LegalPage";
 const plans = [
   {
     name: "Free",
@@ -456,6 +457,10 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <footer className="mx-auto w-full max-w-7xl px-4 pb-10 md:px-6">
+        <LegalLinks />
+      </footer>
     </main>
   );
 }
