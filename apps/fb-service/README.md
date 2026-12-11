@@ -7,8 +7,12 @@ the two are connected.
 
 Production port, when deployed: `3170` (`api.fb.taku.lat`). Local default: `3011`.
 
-The service is not registered in `scripts/taku-service-helpers.sh` yet, so the
-current CloudCluster deploy does not request a certificate for it.
+Deployed by `.github/workflows/deploy-fb-service-cloudcluster.yml` on pushes to
+`taku-deployment` that touch this app. The workflow writes `.env` from the
+`TAKU_FB_SERVICE_ENV_FILE` GitHub secret (it must set `REPLY_MODE=backend`),
+requests the `api.fb.taku.lat` certificate, runs the service with PM2 as
+`taku-fb-service`, and fails if `/health` does not answer. Run it by hand from
+the Actions tab once the secret exists.
 
 ## Modes
 
