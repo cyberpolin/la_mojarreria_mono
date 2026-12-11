@@ -12,6 +12,7 @@ import { DriversGroupModeCard } from "./DriversGroupModeCard";
 import { MessageSettingsCard } from "./AssignmentMessagesCard";
 import { ExpensesCard } from "./ExpensesCard";
 import { AdsCard } from "./AdsCard";
+import { FacebookPagesCard } from "./FacebookPagesCard";
 import { MenuCard } from "./MenuCard";
 import { UsersCard } from "./UsersCard";
 import {
@@ -72,6 +73,7 @@ export default function OwnerDashboardV2Page() {
                 users: <UsersCard />,
                 expenses: <ExpensesCard />,
                 ads: <AdsCard />,
+                facebook: <FacebookPagesCard />,
                 menu: <MenuCard />,
                 numbers: (
                   <WhatsAppNumbersCard

@@ -32,6 +32,7 @@ const CARD_LABELS: Record<DashboardCardId, string> = {
   users: "Usuarios",
   expenses: "Gastos",
   ads: "Publicidad",
+  facebook: "Facebook e Instagram",
   numbers: "Numeros",
   menu: "Menu",
 };

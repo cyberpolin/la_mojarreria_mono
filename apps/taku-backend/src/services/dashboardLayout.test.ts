@@ -14,6 +14,7 @@ test("keeps a known order and appends cards that are missing", () => {
     "messages",
     "expenses",
     "ads",
+    "facebook",
     "menu",
   ]);
 });

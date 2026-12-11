@@ -5,6 +5,7 @@ export const DASHBOARD_CARD_IDS = [
   "users",
   "expenses",
   "ads",
+  "facebook",
   "numbers",
   "menu",
 ] as const;
