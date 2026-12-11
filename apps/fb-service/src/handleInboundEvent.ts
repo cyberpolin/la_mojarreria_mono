@@ -132,8 +132,20 @@ export async function handleInboundEvent(
     await deps.release(event.eventId);
     return {
       outcome: "error",
-      detail: error instanceof Error ? error.message : "inbound_failed",
+      detail: errorDetail(error),
       retryable: true,
     };
   }
+}
+
+// Node's fetch only says "fetch failed"; the network reason (refused
+// connection, DNS, TLS) is on error.cause, so keep it for diagnosis.
+export function errorDetail(error: unknown): string {
+  if (!(error instanceof Error)) return "inbound_failed";
+  const cause: unknown = error.cause;
+  if (!(cause instanceof Error)) return error.message;
+  const code = (cause as { code?: unknown }).code;
+  const reason =
+    typeof code === "string" ? `${code} ${cause.message}` : cause.message;
+  return `${error.message}: ${reason}`.slice(0, 300);
 }

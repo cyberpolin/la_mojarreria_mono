@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { handleInboundEvent, type InboundDeps } from "./handleInboundEvent.js";
+import {
+  errorDetail,
+  handleInboundEvent,
+  type InboundDeps,
+} from "./handleInboundEvent.js";
 import type {
   PageRecord,
   ParsedFacebookEvent,
@@ -170,4 +174,17 @@ test("ignores Instagram accounts no Page claims, and local mode", async () => {
   const localResult = await handleInboundEvent(instagram, local);
   assert.equal(localResult.detail, "instagram_needs_backend_mode");
   assert.deepEqual(local.replies, []);
+});
+
+test("keeps the network cause of a failed fetch", () => {
+  const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), {
+    code: "ECONNREFUSED",
+  });
+  const error = new TypeError("fetch failed", { cause });
+  assert.equal(
+    errorDetail(error),
+    "fetch failed: ECONNREFUSED connect ECONNREFUSED 127.0.0.1:443",
+  );
+  assert.equal(errorDetail(new Error("plain")), "plain");
+  assert.equal(errorDetail("nope"), "inbound_failed");
 });
