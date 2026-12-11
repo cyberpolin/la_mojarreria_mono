@@ -123,6 +123,10 @@ export const config = {
   takuWaClientDomain: stringValue("TAKU_WA_CLIENT_DOMAIN", "taku.lat"),
   takuWaWebhookSecret:
     process.env.TAKU_WA_WEBHOOK_SECRET?.trim() ?? "dev-wa-webhook-secret",
+  takuFbBaseUrl: serviceUrlValue("TAKU_FB_BASE_URL", "https://api.fb.taku.lat"),
+  takuFbApiKey: process.env.TAKU_FB_API_KEY?.trim() ?? "",
+  // Empty turns the Facebook webhook off.
+  takuFbWebhookSecret: process.env.TAKU_FB_WEBHOOK_SECRET?.trim() ?? "",
   botServiceBaseUrl: serviceUrlValue(
     "BOT_SERVICE_BASE_URL",
     "https://api.bot.taku.lat",

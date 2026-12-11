@@ -32,7 +32,7 @@ X-Signature: hmac_sha256(timestamp + "." + jsonBody, TAKU_BACKEND_WEBHOOK_SECRET
 x-fb-service-secret: TAKU_BACKEND_WEBHOOK_SECRET
 ```
 
-`POST /api/webhooks/facebook` is not implemented in `taku-backend` yet.
+`taku-backend` stores Messenger messages from `POST /api/webhooks/facebook` in its inbox. Publication comments are acknowledged but not handled there yet. Connect a Page through `PUT /api/facebook-pages/:pageId` on `taku-backend`, which forwards the token here.
 
 ## Setup
 

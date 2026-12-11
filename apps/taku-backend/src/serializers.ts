@@ -135,6 +135,14 @@ export function conversationView(
   const account = database.whatsappAccounts.find(
     (item) => item.id === conversation.whatsappAccountId,
   );
+  const messengerPage =
+    conversation.channel === "messenger"
+      ? database.facebookPages.find(
+          (item) =>
+            item.pageId === conversation.facebookPageId &&
+            item.workspaceId === conversation.workspaceId,
+        )
+      : undefined;
   const assignedUser = conversation.assignedUserId
     ? database.users.find((item) => item.id === conversation.assignedUserId)
     : null;
@@ -158,6 +166,10 @@ export function conversationView(
               : "direct",
         }
       : null,
+    channel: conversation.channel ?? "whatsapp",
+    // The inbox keys the chat header and the composer off this account.
+    // Messenger chats show their Page here; it reads as disconnected once
+    // the Page is unlinked, which disables replying.
     whatsappAccount: account
       ? {
           id: account.id,
@@ -165,7 +177,16 @@ export function conversationView(
           phoneNumber: account.phoneNumber,
           status: account.status,
         }
-      : null,
+      : conversation.channel === "messenger"
+        ? {
+            id: conversation.whatsappAccountId,
+            displayName: `Messenger · ${messengerPage?.label ?? "Facebook"}`,
+            phoneNumber: null,
+            status: messengerPage
+              ? ("connected" as const)
+              : ("disconnected" as const),
+          }
+        : null,
     assignedUser: assignedUser
       ? { id: assignedUser.id, name: assignedUser.name }
       : null,

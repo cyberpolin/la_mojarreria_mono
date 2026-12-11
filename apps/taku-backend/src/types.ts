@@ -119,7 +119,9 @@ export type Contact = {
   name: string | null;
   profilePictureUrl: string | null;
   notes: string | null;
-  kind?: "direct" | "group";
+  kind?: "direct" | "group" | "messenger";
+  // Messenger page-scoped user id; phoneNumber stays empty for these.
+  externalId?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -135,6 +137,20 @@ export type Conversation = {
   assignedUserId: string | null;
   unreadCount: number;
   pinned?: boolean;
+  // Absent means WhatsApp. Messenger chats store "facebook:<pageId>" in
+  // whatsappAccountId, which matches no WhatsApp account.
+  channel?: "whatsapp" | "messenger";
+  facebookPageId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// Links a Facebook Page to a workspace. The Page token lives in fb-service.
+export type FacebookPageLink = {
+  id: string;
+  workspaceId: string;
+  pageId: string;
+  label: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -512,6 +528,7 @@ export type Database = {
   dailyExpenses: DailyExpense[];
   menuItems: MenuItem[];
   deliveryOrders: DeliveryOrderRecord[];
+  facebookPages: FacebookPageLink[];
   attendancePunches: AttendancePunch[];
   auditLogs: AuditLog[];
   refreshTokens: Array<{

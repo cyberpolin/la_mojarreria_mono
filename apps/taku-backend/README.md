@@ -106,19 +106,29 @@ Flujo de auto-respuesta:
 
 Si un numero no tiene horario configurado, se considera siempre activo.
 
-## Facebook (pendiente de conectar)
+## Facebook Messenger
 
-`apps/fb-service` recibe Messenger y comentarios en publicaciones de una Page.
-Todavia no decide el producto: en modo `local` responde con reglas guardadas en
-el propio servicio. Cuando se conecte aqui, el flujo queda asi:
+`apps/fb-service` recibe Messenger y guarda los tokens de cada Page. Con
+`REPLY_MODE=backend` reenvia cada mensaje aqui:
 
-1. `fb-service` envia `POST /api/webhooks/facebook`.
-2. La firma usa `X-Timestamp`, `X-Signature` (`hmac_sha256(timestamp + "." + jsonBody)`) y `x-fb-service-secret`.
-3. `taku-backend` decide si responde.
-4. `taku-backend` manda la respuesta a `fb-service` por `POST /v1/messenger/messages` o `POST /v1/comments/replies`.
+1. `fb-service` envia `POST /api/webhooks/facebook`, firmado con `X-Timestamp` y
+   `X-Signature` (`hmac_sha256(timestamp + "." + jsonBody)`) usando
+   `TAKU_FB_WEBHOOK_SECRET` (igual a `TAKU_BACKEND_WEBHOOK_SECRET` en fb-service).
+2. Si la Page esta conectada a un negocio, el mensaje entra al inbox como un chat
+   con `channel: "messenger"` (contacto sin telefono, `externalId` = PSID).
+3. Las respuestas del inbox salen por `fb-service` (`POST /v1/messenger/messages`).
 
-Ese webhook aun no existe en `taku-backend`. El modo `backend` de `fb-service` ya
-entrega los eventos con ese contrato.
+Conectar una Page: `PUT /api/facebook-pages/:pageId` con `{ label, accessToken }`
+(owner/admin). El token se manda a fb-service y no se guarda aqui. `GET` lista las
+Pages del negocio y `DELETE` las desconecta.
+
+Variables: `TAKU_FB_BASE_URL` (default `https://api.fb.taku.lat`),
+`TAKU_FB_API_KEY` (= `SERVICE_API_KEY` de fb-service), `TAKU_FB_WEBHOOK_SECRET`
+(vacio apaga el webhook).
+
+Pendiente: comentarios en publicaciones (se reciben y se ignoran), bots y
+respuestas automaticas en Messenger, y Facebook solo permite responder dentro de
+24 horas del ultimo mensaje del cliente.
 
 ## Endpoints principales
 

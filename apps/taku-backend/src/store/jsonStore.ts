@@ -67,7 +67,7 @@ const superUser = {
   name: "TAKU Superadmin",
 };
 
-function createEmptyDatabase(): Database {
+export function createEmptyDatabase(): Database {
   return {
     adminUsers: [],
     adminAuditLogs: [],
@@ -95,6 +95,7 @@ function createEmptyDatabase(): Database {
     dailyExpenses: [],
     menuItems: [],
     deliveryOrders: [],
+    facebookPages: [],
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],
@@ -140,6 +141,7 @@ function ensureDatabaseCollections(database: Database) {
     item.imageUrl ??= null;
   }
   target.deliveryOrders ??= [];
+  target.facebookPages ??= [];
   target.attendancePunches ??= [];
   for (const account of target.whatsappAccounts) {
     account.timeClockEnabled ??= false;
@@ -345,6 +347,34 @@ function createDemoConversationsSeed(params: {
     createdAt: minutesAgo(timestamp, 90),
     updatedAt: minutesAgo(timestamp, 5),
   };
+  const messengerContact: Contact = {
+    id: "contact_messenger_demo",
+    workspaceId,
+    phoneNumber: "",
+    name: "Messenger 4821",
+    profilePictureUrl: null,
+    notes: null,
+    kind: "messenger",
+    externalId: "7300000000004821",
+    createdAt: minutesAgo(timestamp, 15),
+    updatedAt: minutesAgo(timestamp, 8),
+  };
+  // Demo page id; see createTestSeed's facebookPages.
+  const messengerConversation: Conversation = {
+    id: "conversation_messenger_demo",
+    workspaceId,
+    whatsappAccountId: "facebook:100000000000001",
+    contactId: messengerContact.id,
+    status: "open",
+    lastMessageBody: "Hola, hacen entregas a domicilio?",
+    lastMessageAt: minutesAgo(timestamp, 8),
+    assignedUserId: null,
+    unreadCount: 1,
+    channel: "messenger",
+    facebookPageId: "100000000000001",
+    createdAt: minutesAgo(timestamp, 15),
+    updatedAt: minutesAgo(timestamp, 8),
+  };
   const repartidoresConversation: Conversation = {
     id: "conversation_repartidores_sales",
     workspaceId,
@@ -542,16 +572,29 @@ function createDemoConversationsSeed(params: {
       senderName: "Luis",
       createdAt: minutesAgo(timestamp, 2),
     }),
+    seedTextMessage({
+      id: "message_messenger_demo_inbound_1",
+      workspaceId,
+      conversationId: messengerConversation.id,
+      whatsappAccountId: messengerConversation.whatsappAccountId,
+      contactId: messengerContact.id,
+      direction: "inbound",
+      body: "Hola, hacen entregas a domicilio?",
+      status: "received",
+      sentByUserId: null,
+      createdAt: minutesAgo(timestamp, 8),
+    }),
   ];
 
   return {
-    contacts: [juan, maria, pedro, ana, repartidores],
+    contacts: [juan, maria, pedro, ana, repartidores, messengerContact],
     conversations: [
       juanConversation,
       mariaConversation,
       pedroConversation,
       anaConversation,
       repartidoresConversation,
+      messengerConversation,
     ],
     messages,
   };
@@ -825,6 +868,16 @@ function createTestSeed(): Database {
     ] as DailyExpense[],
     menuItems: [] as MenuItem[],
     deliveryOrders: createDemoDeliveryOrders(workspace.id, timestamp),
+    facebookPages: [
+      {
+        id: "facebook_page_demo",
+        workspaceId: workspace.id,
+        pageId: "100000000000001",
+        label: "La Mojarreria",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      },
+    ],
     attendancePunches: [],
     auditLogs: [],
     refreshTokens: [],
@@ -1061,6 +1114,8 @@ function ensureTestData(database: Database) {
     addMissingById(database.dailyExpenses, testSeed.dailyExpenses) || changed;
   changed =
     addMissingById(database.deliveryOrders, testSeed.deliveryOrders) || changed;
+  changed =
+    addMissingById(database.facebookPages, testSeed.facebookPages) || changed;
   return changed;
 }
 

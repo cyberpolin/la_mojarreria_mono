@@ -126,6 +126,12 @@ import {
   mergeDeliveryOrder,
   readDeliveryOrderInput,
 } from "./services/deliveryOrders.js";
+import {
+  applyMessengerMessage,
+  isFacebookPageId,
+  readFacebookEvent,
+} from "./services/facebookInbound.js";
+import { fbServiceClient } from "./services/fbServiceClient.js";
 import { resolveGoogleMapsLink } from "./services/googleMapsSearch.js";
 import { whatsappClient } from "./services/whatsappClient.js";
 import {
@@ -1836,6 +1842,99 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
     return status;
   }
 
+  // Replies typed in the inbox for a Messenger chat go out through fb-service.
+  // A failed send is still stored, marked failed, like WhatsApp does.
+  async function sendMessengerReply(params: {
+    workspaceId: string;
+    userId: string;
+    conversationId: string;
+    body: string;
+  }) {
+    const snapshot = await store.read();
+    const conversation = findConversation(
+      snapshot,
+      params.workspaceId,
+      params.conversationId,
+    );
+    const contact = snapshot.contacts.find(
+      (item) => item.id === conversation.contactId,
+    );
+    const pageId = conversation.facebookPageId;
+    const linked = snapshot.facebookPages.some(
+      (item) =>
+        item.pageId === pageId && item.workspaceId === params.workspaceId,
+    );
+    if (!pageId || !linked || !contact?.externalId) {
+      throw new ApiError({
+        status: 409,
+        code: "FACEBOOK_PAGE_NOT_LINKED",
+        message: "La pagina de Facebook de este chat ya no esta conectada.",
+      });
+    }
+    let status: Message["status"] = "sent";
+    try {
+      await fbServiceClient.sendMessengerMessage(
+        pageId,
+        contact.externalId,
+        params.body,
+      );
+    } catch {
+      status = "failed";
+    }
+    const result = await store.update((database) => {
+      const current = findConversation(
+        database,
+        params.workspaceId,
+        params.conversationId,
+      );
+      const message: Message = {
+        id: id("message"),
+        workspaceId: params.workspaceId,
+        conversationId: current.id,
+        whatsappAccountId: current.whatsappAccountId,
+        contactId: current.contactId,
+        externalMessageId: null,
+        direction: "outbound",
+        type: "text",
+        body: params.body,
+        mediaUrl: null,
+        mediaMimeType: null,
+        mediaFilename: null,
+        status,
+        sentByUserId: params.userId,
+        createdAt: now(),
+        updatedAt: now(),
+      };
+      database.messages.push(message);
+      current.lastMessageBody = params.body;
+      current.lastMessageAt = message.createdAt;
+      if (status !== "failed") current.unreadCount = 0;
+      current.updatedAt = now();
+      return {
+        message: messageView(message, database),
+        conversation: conversationView(current, database),
+      };
+    });
+    await store.audit({
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      action: "message.sent",
+      entityType: "conversation",
+      entityId: params.conversationId,
+      metadata: { channel: "messenger" },
+    });
+    realtime.emitToWorkspace(params.workspaceId, "message.created", {
+      conversationId: params.conversationId,
+      message: result.message,
+    });
+    realtime.emitToWorkspace(
+      params.workspaceId,
+      "conversation.updated",
+      result.conversation,
+    );
+    return result.message;
+  }
+
   const faqSweepInFlight = new Map<string, Promise<number>>();
 
   async function sweepUnansweredFaqAutoReplies(workspaceId: string) {
@@ -2705,6 +2804,75 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         duplicate: "duplicate" in result,
         skipAutoReply,
       });
+    }),
+  );
+
+  // fb-service forwards Messenger messages here (REPLY_MODE=backend), signed
+  // like the WhatsApp webhook. Unknown pages and comments are acknowledged so
+  // fb-service does not retry them.
+  router.post(
+    "/webhooks/facebook",
+    asyncHandler(async (req, res) => {
+      if (!config.takuFbWebhookSecret) {
+        throw new ApiError({
+          status: 503,
+          code: "FACEBOOK_WEBHOOK_DISABLED",
+          message: "TAKU_FB_WEBHOOK_SECRET no esta configurado.",
+        });
+      }
+      validateWebhook(req, config.takuFbWebhookSecret);
+      const parsed = readFacebookEvent(req.body);
+      if (parsed.kind === "invalid") {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: parsed.message,
+        });
+      }
+      if (parsed.kind === "publication.comment") {
+        ok(res, { received: true, ignored: "comments_not_supported" });
+        return;
+      }
+      const event = parsed.event;
+      if (!claimInboundDelivery(`facebook:${event.messageId}`)) {
+        ok(res, { received: true, duplicate: true });
+        return;
+      }
+      const result = await store.update((database) => {
+        const link = database.facebookPages.find(
+          (item) => item.pageId === event.pageId,
+        );
+        if (!link) return null;
+        const applied = applyMessengerMessage(database, link, event, {
+          id,
+          now: now(),
+        });
+        if (applied.duplicate) return { duplicate: true as const };
+        return {
+          duplicate: false as const,
+          workspaceId: link.workspaceId,
+          conversationId: applied.conversation.id,
+          message: messageView(applied.message, database),
+          conversation: conversationView(applied.conversation, database),
+        };
+      });
+      if (!result) {
+        ok(res, { received: true, ignored: "page_not_linked" });
+        return;
+      }
+      if (!result.duplicate) {
+        realtime.emitToWorkspace(result.workspaceId, "message.created", {
+          conversationId: result.conversationId,
+          message: result.message,
+          conversation: result.conversation,
+        });
+        realtime.emitToWorkspace(
+          result.workspaceId,
+          "conversation.updated",
+          result.conversation,
+        );
+      }
+      ok(res, { received: true, duplicate: result.duplicate });
     }),
   );
 
@@ -6024,6 +6192,16 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         context.workspace.id,
         req.params.conversationId,
       );
+      if (snapshotConversation.channel === "messenger") {
+        const message = await sendMessengerReply({
+          workspaceId: context.workspace.id,
+          userId: context.user.id,
+          conversationId: snapshotConversation.id,
+          body,
+        });
+        ok(res, message, 201);
+        return;
+      }
       const snapshotAccount = findAccount(
         snapshot,
         context.workspace.id,
@@ -7781,6 +7959,123 @@ export function createApiRouter(store: JsonStore, realtime: Realtime) {
         });
       }
       ok(res, { id: req.params.id });
+    }),
+  );
+
+  router.get(
+    "/facebook-pages",
+    requireRole(allRoles),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const database = await store.read();
+      ok(
+        res,
+        database.facebookPages
+          .filter((item) => item.workspaceId === context.workspace.id)
+          .map(({ workspaceId: _workspaceId, ...page }) => page),
+      );
+    }),
+  );
+
+  // Connects a Page: the token goes to fb-service only; the backend keeps
+  // which workspace the Page belongs to.
+  router.put(
+    "/facebook-pages/:pageId",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const pageId = req.params.pageId;
+      if (!isFacebookPageId(pageId)) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "El id de la pagina debe ser numerico.",
+        });
+      }
+      const label =
+        readOptionalString(req.body?.label)?.slice(0, 80) ?? "Facebook";
+      const accessToken = readOptionalString(req.body?.accessToken);
+      const database = await store.read();
+      const existing = database.facebookPages.find(
+        (item) => item.pageId === pageId,
+      );
+      if (existing && existing.workspaceId !== context.workspace.id) {
+        throw new ApiError({
+          status: 409,
+          code: "FACEBOOK_PAGE_TAKEN",
+          message: "Esta pagina ya esta conectada a otro negocio.",
+        });
+      }
+      if (!existing && !accessToken) {
+        throw new ApiError({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "Falta el token de la pagina.",
+        });
+      }
+      await fbServiceClient.upsertPage(pageId, {
+        label,
+        accessToken: accessToken ?? undefined,
+      });
+      const page = await store.update((current) => {
+        const taken = current.facebookPages.find(
+          (item) => item.pageId === pageId,
+        );
+        if (taken && taken.workspaceId !== context.workspace.id) {
+          throw new ApiError({
+            status: 409,
+            code: "FACEBOOK_PAGE_TAKEN",
+            message: "Esta pagina ya esta conectada a otro negocio.",
+          });
+        }
+        if (taken) {
+          taken.label = label;
+          taken.updatedAt = now();
+          return taken;
+        }
+        const created = {
+          id: id("facebook_page"),
+          workspaceId: context.workspace.id,
+          pageId,
+          label,
+          createdAt: now(),
+          updatedAt: now(),
+        };
+        current.facebookPages.push(created);
+        return created;
+      });
+      const { workspaceId: _workspaceId, ...view } = page;
+      ok(res, view, existing ? 200 : 201);
+    }),
+  );
+
+  router.delete(
+    "/facebook-pages/:pageId",
+    requireRole(ownerAdmin),
+    asyncHandler(async (req, res) => {
+      const context = assertWorkspace(req);
+      const pageId = req.params.pageId;
+      const removed = await store.update((database) => {
+        const index = database.facebookPages.findIndex(
+          (item) =>
+            item.pageId === pageId && item.workspaceId === context.workspace.id,
+        );
+        if (index < 0) return false;
+        database.facebookPages.splice(index, 1);
+        return true;
+      });
+      if (!removed) {
+        throw new ApiError({
+          status: 404,
+          code: "FACEBOOK_PAGE_NOT_FOUND",
+          message: "Pagina no encontrada.",
+        });
+      }
+      // The link is already gone, so messages stop arriving here either way.
+      await fbServiceClient.deletePage(pageId).catch((error: unknown) => {
+        console.error("fb-service page delete failed", error);
+      });
+      ok(res, { removed: true });
     }),
   );
 
